@@ -20,6 +20,14 @@ object Store {
         p(c).edit().remove("adult").remove("safe").putInt("data_ver", 2).apply()
     }
 
+    // --- Ekran polisi ---
+    fun watchEnabled(c: Context) = p(c).getBoolean("watch_enabled", true)
+    fun setWatchEnabled(c: Context, on: Boolean) = p(c).edit().putBoolean("watch_enabled", on).apply()
+
+    /** Alarm çalıyor mu? Kaydedilir ki uygulama kapatılıp açılsa da alarm geri gelsin. */
+    fun alarmActive(c: Context) = p(c).getBoolean("alarm_active", false)
+    fun setAlarmActive(c: Context, on: Boolean) = p(c).edit().putBoolean("alarm_active", on).apply()
+
     // --- Kaç kez korundu ---
     fun saves(c: Context) = p(c).getInt("saves", 0)
     fun addSave(c: Context): Int {

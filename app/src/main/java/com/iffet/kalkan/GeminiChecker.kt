@@ -3,22 +3,24 @@ package com.iffet.kalkan
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Collections
+import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
- * Bilinmeyen bir siteyi Gemini'ye sorar. Gizlilik için SADECE alan adı gönderilir (ör. "ornek.com").
+ * Gemini'ye EVET/HAYIR sorusu sorar: site adı (sadece alan adı gider) ya da resim (ekran görüntüsü, mutfak fotoğrafı).
  *
  * Birden fazla anahtar ve model desteklenir: biri kotası dolunca (429) veya model yoksa (404)
  * otomatik olarak sıradaki anahtar/model denenir. Dolan kombinasyon bir süre atlanır.
  */
 object GeminiChecker {
     private const val SKIP_QUOTA_MS = 30 * 60_000L      // kotası dolan anahtar+model 30 dk atlanır
-    private const val SKIP_MISSING_MS = 24 * 3_600_000L // olmayan model 1 gün atlanır
+    private const val SKIP_MISSING_MS = 24 * 3_600_000L // olmayan model / geçersiz anahtar 1 gün atlanır
 
     private val inFlight = Collections.synchronizedSet(HashSet<String>())
     private val skipUntil = Collections.synchronizedMap(HashMap<String, Long>())
@@ -28,87 +30,115 @@ object GeminiChecker {
     @Volatile var lastStatus: String = "Henüz soru sorulmadı."
         private set
 
+    // ---------------- Site kontrolü ----------------
+
     fun check(c: Context, domain: String, onAdult: () -> Unit) {
-        val keys = Store.apiKeys(c)
-        if (keys.isEmpty()) return
+        if (Store.apiKeys(c).isEmpty()) return
         if (!inFlight.add(domain)) return
         val app = c.applicationContext
-        val models = Store.models(app)
-
+        val prompt = "Sadece tek kelimeyle EVET ya da HAYIR yaz. " +
+            "Şu alan adı ASIL amacı porno, çıplaklık veya cinsel içerik sunmak olan bir site mi? " +
+            "Emin değilsen ya da siteyi tanımıyorsan HAYIR yaz. Anime, oyun, film, sosyal medya, haber, " +
+            "alışveriş, yazılım, yapay zeka, telefon/çağrı servisleri ve iş siteleri HAYIR'dır. Alan adı: $domain"
+        val parts = JSONArray().put(JSONObject().put("text", prompt))
         thread {
             try {
-                for (key in keys) for (model in models) {
-                    val combo = "${key.takeLast(6)}|$model"
-                    if ((skipUntil[combo] ?: 0L) > android.os.SystemClock.elapsedRealtime()) continue
-
-                    when (val r = ask(key, model, domain)) {
-                        is Result.Answer -> {
-                            Store.cacheDomain(app, domain, r.adult)
-                            lastStatus = "✅ Çalışıyor: $model (anahtar …${key.takeLast(4)})"
-                            if (r.adult) main.post(onAdult)
-                            return@thread
-                        }
-                        Result.Quota -> skipUntil[combo] = android.os.SystemClock.elapsedRealtime() + SKIP_QUOTA_MS
-                        Result.Missing -> skipUntil[combo] = android.os.SystemClock.elapsedRealtime() + SKIP_MISSING_MS
-                        Result.BadKey -> {
-                            // Bu anahtar hiçbir modelde çalışmaz, hepsini atla
-                            models.forEach { skipUntil["${key.takeLast(6)}|$it"] = android.os.SystemClock.elapsedRealtime() + SKIP_MISSING_MS }
-                            break
-                        }
-                        Result.NoNet -> { lastStatus = "📵 İnternet yok, sonra tekrar sorulacak."; return@thread }
-                    }
-                }
-                lastStatus = "⚠️ Bütün anahtarların/modellerin kotası dolu. Hazır liste ve kelime koruması çalışmaya devam ediyor."
+                val yes = askYesNo(app, parts) ?: return@thread
+                Store.cacheDomain(app, domain, yes)
+                if (yes) main.post(onAdult)
             } finally {
                 inFlight.remove(domain)
             }
         }
     }
 
+    // ---------------- Resim kontrolü ----------------
+
+    /**
+     * Resimle EVET/HAYIR sorusu. Arka planda çalışır, sonucu ana iş parçacığında verir.
+     * Sonuç null = cevap alınamadı (internet yok, kota dolu, anahtar yok).
+     */
+    fun askImage(c: Context, jpegBase64: String, prompt: String, cb: (Boolean?) -> Unit) {
+        val app = c.applicationContext
+        val parts = JSONArray()
+            .put(JSONObject().put("text", prompt))
+            .put(JSONObject().put("inline_data",
+                JSONObject().put("mime_type", "image/jpeg").put("data", jpegBase64)))
+        thread {
+            val r = if (Store.apiKeys(app).isEmpty()) null else askYesNo(app, parts)
+            main.post { cb(r) }
+        }
+    }
+
+    // ---------------- Ortak ----------------
+
+    /** Anahtar ve modelleri sırayla dener. Bu fonksiyon beklemeli çalışır, ana iş parçacığında çağırma. */
+    private fun askYesNo(app: Context, parts: JSONArray): Boolean? {
+        val keys = Store.apiKeys(app)
+        val models = Store.models(app)
+        for (key in keys) for (model in models) {
+            val combo = "${key.takeLast(6)}|$model"
+            if ((skipUntil[combo] ?: 0L) > SystemClock.elapsedRealtime()) continue
+
+            when (val r = call(key, model, parts)) {
+                is Result.Answer -> {
+                    lastStatus = "✅ Çalışıyor: $model (anahtar …${key.takeLast(4)})"
+                    return r.yes
+                }
+                Result.Quota -> skipUntil[combo] = SystemClock.elapsedRealtime() + SKIP_QUOTA_MS
+                Result.Missing -> skipUntil[combo] = SystemClock.elapsedRealtime() + SKIP_MISSING_MS
+                Result.BadKey -> {
+                    models.forEach { skipUntil["${key.takeLast(6)}|$it"] = SystemClock.elapsedRealtime() + SKIP_MISSING_MS }
+                    break
+                }
+                Result.NoNet -> { lastStatus = "📵 İnternet yok, sonra tekrar sorulacak."; return null }
+            }
+        }
+        lastStatus = "⚠️ Bütün anahtarların/modellerin kotası dolu. Hazır liste ve kelime koruması çalışmaya devam ediyor."
+        return null
+    }
+
     private sealed class Result {
-        data class Answer(val adult: Boolean) : Result()
+        data class Answer(val yes: Boolean) : Result()
         object Quota : Result()
         object Missing : Result()
         object BadKey : Result()
         object NoNet : Result()
     }
 
-    private fun ask(key: String, model: String, domain: String): Result {
+    private fun call(key: String, model: String, parts: JSONArray): Result {
         return try {
-            val prompt = "Sadece tek kelimeyle EVET ya da HAYIR yaz. " +
-                "Şu alan adı ASIL amacı porno, çıplaklık veya cinsel içerik sunmak olan bir site mi? " +
-                "Emin değilsen ya da siteyi tanımıyorsan HAYIR yaz. Anime, oyun, film, sosyal medya, haber, " +
-                "alışveriş, yazılım, yapay zeka, telefon/çağrı servisleri ve iş siteleri HAYIR'dır. Alan adı: $domain"
-
             val body = JSONObject()
-                .put("contents", JSONArray().put(
-                    JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))
-                ))
+                .put("contents", JSONArray().put(JSONObject().put("parts", parts)))
                 .put("generationConfig", JSONObject().put("temperature", 0))
 
             val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 8000
-                readTimeout = 15000
+                connectTimeout = 10000
+                readTimeout = 30000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("x-goog-api-key", key)
             }
             conn.outputStream.use { it.write(body.toString().toByteArray()) }
-            val code = conn.responseCode
-            val result = when (code) {
+            val result = when (conn.responseCode) {
                 200 -> {
                     val res = JSONObject(conn.inputStream.bufferedReader().readText())
                     val text = res.optJSONArray("candidates")?.optJSONObject(0)
                         ?.optJSONObject("content")?.optJSONArray("parts")
                         ?.optJSONObject(0)?.optString("text", "") ?: ""
-                    // Sadece cevap EVET ile başlıyorsa +18 say ("HAYIR, evet değil" gibi cevaplar yanlış engellemesin)
-                    Result.Answer(text.trim().uppercase(java.util.Locale("tr", "TR")).startsWith("EVET"))
+                    // Sadece cevap EVET ile başlıyorsa EVET say
+                    Result.Answer(text.trim().uppercase(Locale("tr", "TR")).startsWith("EVET"))
                 }
-                429, 500, 503 -> Result.Quota          // kota doldu veya model yoğun
-                404 -> Result.Missing                  // model adı yanlış / kaldırılmış
-                400, 401, 403 -> Result.BadKey         // anahtar geçersiz
+                429, 500, 503 -> Result.Quota   // kota doldu veya model yoğun
+                404 -> Result.Missing           // model adı yanlış / kaldırılmış / resim desteklemiyor
+                401, 403 -> Result.BadKey       // anahtar geçersiz
+                400 -> {
+                    // 400 hem geçersiz anahtar hem de bozuk istek olabilir; anahtarı boşuna 1 gün kapatmayalım
+                    val err = try { conn.errorStream?.bufferedReader()?.readText() ?: "" } catch (_: Exception) { "" }
+                    if (err.contains("API key", true) || err.contains("API_KEY", true)) Result.BadKey else Result.Missing
+                }
                 else -> Result.Quota
             }
             conn.disconnect()

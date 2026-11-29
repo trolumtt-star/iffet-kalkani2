@@ -1,0 +1,164 @@
+package com.iffet.kalkan
+
+import android.app.Activity
+import android.content.ContentValues
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Bundle
+import android.provider.MediaStore
+import android.util.Base64
+import android.view.Gravity
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
+import java.io.ByteArrayOutputStream
+
+/**
+ * Alarmı susturmak için: kamerayı açar, mutfağın fotoğrafını çektirir, Gemini'ye "bu mutfak mı?" diye sorar.
+ * Galeriden eski fotoğraf seçilemez, sadece o an çekilen fotoğraf kabul edilir.
+ * Fotoğraf sadece kontrol için kullanılır, sonra telefondan silinir.
+ */
+class KitchenActivity : Activity() {
+    companion object { private const val REQ = 41 }
+
+    private var photoUri: Uri? = null
+    private lateinit var status: TextView
+    private lateinit var preview: ImageView
+    private lateinit var progress: ProgressBar
+    private lateinit var retry: android.widget.Button
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        window.statusBarColor = C.BG_TOP
+        window.navigationBarColor = C.BG_BOTTOM
+
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(60), dp(24), dp(40))
+        }
+        col.addView(text("📷 Mutfak kontrolü", 26f, true).apply { gravity = Gravity.CENTER })
+        status = text("Kamera açılıyor...", 16f, color = C.GOLD_SOFT).apply { gravity = Gravity.CENTER }
+        col.addView(status)
+        progress = ProgressBar(this).apply { visibility = android.view.View.GONE }
+        col.addView(progress, LinearLayout.LayoutParams(dp(48), dp(48)).apply { topMargin = dp(16) })
+        preview = ImageView(this).apply {
+            adjustViewBounds = true
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        col.addView(preview, LinearLayout.LayoutParams(-1, dp(260)).apply { topMargin = dp(16) })
+        retry = button("Tekrar çek", C.GOLD, C.BG_BOTTOM) { openCamera() }.apply {
+            setTypeface(typeface, Typeface.BOLD)
+            visibility = android.view.View.GONE
+        }
+        col.addView(retry)
+
+        setContentView(ScrollView(this).apply { background = gradientBg(); addView(col) })
+        if (b == null) openCamera()
+    }
+
+    private fun openCamera() {
+        retry.visibility = android.view.View.GONE
+        status.text = "Mutfağa git ve fotoğraf çek."
+        val i = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+        try {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, "kalkan_mutfak_${System.nanoTime()}.jpg")
+                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            }
+            photoUri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            photoUri?.let {
+                i.putExtra(MediaStore.EXTRA_OUTPUT, it)
+                i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } catch (_: Exception) { photoUri = null }
+
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(i, REQ)
+        } catch (_: Exception) {
+            // Telefonda kamera uygulaması yoksa kullanıcıyı kilitli bırakmayalım
+            done("Kamera bulunamadı, alarm kapatıldı.")
+        }
+    }
+
+    @Deprecated("Activity sonucu")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ) return
+        if (resultCode != RESULT_OK) {
+            deletePhoto()
+            status.text = "Fotoğraf çekilmedi. Alarm susmayacak."
+            retry.visibility = android.view.View.VISIBLE
+            return
+        }
+        val bmp = loadPhoto() ?: (data?.extras?.get("data") as? Bitmap)
+        deletePhoto()
+        if (bmp == null) {
+            status.text = "Fotoğraf okunamadı, tekrar dene."
+            retry.visibility = android.view.View.VISIBLE
+            return
+        }
+        preview.setImageBitmap(bmp)
+        verify(bmp)
+    }
+
+    private fun verify(bmp: Bitmap) {
+        status.text = "Polis fotoğrafı kontrol ediyor..."
+        progress.visibility = android.view.View.VISIBLE
+        val out = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.JPEG, 75, out)
+        val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        val prompt = "Bu fotoğraf bir evin MUTFAĞINDA mı çekilmiş? Mutfak işaretleri: tezgah, ocak, fırın, " +
+            "buzdolabı, lavabo/eviye, mutfak dolapları, tencere, tabak. Sadece tek kelime: EVET veya HAYIR."
+        GeminiChecker.askImage(this, b64, prompt) { ok ->
+            progress.visibility = android.view.View.GONE
+            when (ok) {
+                true -> done("Aferin! Mutfak onaylandı. Alarm sustu.")
+                null -> done("Fotoğraf kontrol edilemedi (internet/kota). Alarm kapatıldı.")
+                false -> {
+                    status.text = "Bu mutfak gibi görünmüyor. Mutfağa git ve tezgahı ya da ocağı çek."
+                    retry.visibility = android.view.View.VISIBLE
+                }
+            }
+        }
+    }
+
+    private fun done(msg: String) {
+        status.text = msg
+        KalkanService.instance?.kitchenDone() ?: Store.setAlarmActive(this, false)
+        status.postDelayed({ finish() }, 1200)
+    }
+
+    /** Büyük fotoğrafı küçülterek okur (Gemini'ye ~1000 px yeterli). */
+    private fun loadPhoto(): Bitmap? {
+        val uri = photoUri ?: return null
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0) return null
+            var sample = 1
+            while (bounds.outWidth / sample > 1600) sample *= 2
+            contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+            }
+        } catch (_: Exception) { null }
+    }
+
+    private fun deletePhoto() {
+        photoUri?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) {} }
+        photoUri = null
+    }
+
+    @Deprecated("Geri tuşu")
+    override fun onBackPressed() {
+        // Geri tuşuyla kaçılmaz; alarm ekranı zaten arkada bekliyor
+        if (!Store.alarmActive(this)) @Suppress("DEPRECATION") super.onBackPressed()
+    }
+}

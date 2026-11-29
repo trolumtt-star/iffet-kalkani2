@@ -17,6 +17,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import java.util.Calendar
@@ -29,6 +30,8 @@ class MainActivity : Activity() {
     private lateinit var savesTv: TextView
     private lateinit var bestTv: TextView
     private lateinit var resetBtn: TextView
+    private lateinit var watchSwitch: Switch
+    private lateinit var watchInfo: TextView
     private lateinit var a11yRow: View
     private lateinit var adminRow: View
     private lateinit var a11yBtn: Button
@@ -159,6 +162,16 @@ class MainActivity : Activity() {
                         "Bunu açınca İffet Kalkanı dürtü anında silinemez."))
             }
             addView(a11yBtn); addView(adminBtn)
+            watchSwitch = Switch(this@MainActivity).apply {
+                text = "Ekran polisi (5 dk'da bir kontrol)"
+                textSize = 15f
+                setTextColor(C.TEXT)
+                setPadding(0, dp(10), 0, dp(4))
+                isChecked = Store.watchEnabled(this@MainActivity)
+                setOnCheckedChangeListener { _, on -> Store.setWatchEnabled(this@MainActivity, on) }
+            }
+            addView(watchSwitch)
+            watchInfo = text("", 13f, color = C.MUTED); addView(watchInfo)
             addView(text("Telegram, X (Twitter) ve gizli sekme her zaman engelli.", 13f, color = C.MUTED).apply {
                 setPadding(0, dp(10), 0, 0)
             })
@@ -240,6 +253,15 @@ class MainActivity : Activity() {
             else "Kalkan seni $saves kez korudu"
 
         geminiStatus.text = "Anahtar: ${Store.apiKeys(this).size} · Model: ${Store.models(this).size}\n${GeminiChecker.lastStatus}"
+
+        watchInfo.text = when {
+            !ScreenWatcher.supported -> "Ekran polisi Android 11 ve üstünde çalışır."
+            Store.apiKeys(this).isEmpty() -> "Ekran polisi için Gemini anahtarı lazım."
+            else -> "Telefonu kullanırken ekranın görüntüsü Gemini'ye sorulur, kaydedilmez. Kışkırtıcı bir şey görürse alarm çalar, mutfağın fotoğrafını çekene kadar susmaz."
+        }
+        // Kapatmak kilide bağlı; açmak her zaman serbest
+        watchSwitch.isEnabled = ScreenWatcher.supported && (unlocked || !watchSwitch.isChecked)
+        watchSwitch.alpha = if (watchSwitch.isEnabled) 1f else 0.6f
 
         listOf(keyIn, modelIn, wordsIn, allowIn, saveBtn).forEach {
             it.isEnabled = unlocked

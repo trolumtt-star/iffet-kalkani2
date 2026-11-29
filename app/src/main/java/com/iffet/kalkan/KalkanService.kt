@@ -9,6 +9,11 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 
 class KalkanService : AccessibilityService() {
+    companion object {
+        /** Mutfak ekranının alarmı susturabilmesi için. */
+        @Volatile var instance: KalkanService? = null
+            private set
+    }
 
     /** Uygulamayı kapatmak/silmek için girilebilecek sistem ekranları. */
     private val settingsPkgs = setOf(
@@ -58,6 +63,40 @@ class KalkanService : AccessibilityService() {
     )
 
     private val shield by lazy { ShieldOverlay(this) }
+    private val alarm by lazy { AlarmOverlay(this) }
+    private val island by lazy { PoliceIsland(this) }
+    private var foregroundPkg: String? = null
+
+    private val watcher by lazy {
+        ScreenWatcher(this, island,
+            foreground = { foregroundPkg },
+            canCheckNow = { pkg ->
+                pkg != packageName && pkg !in homePkgs && pkg !in callPkgs && pkg !in settingsPkgs &&
+                    pkg != "com.android.systemui" && !shield.isShowing && !alarm.isShowing
+            },
+            onCaught = { pkg -> caughtByPolice(pkg) })
+    }
+
+    /** Kamera uygulamaları: mutfak fotoğrafı çekilirken alarm ekranı geçici gizlenir. */
+    private val cameraPkgs: Set<String> by lazy {
+        listOf(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE),
+            Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
+            .flatMap { packageManager.queryIntentActivities(it, 0) }
+            .map { it.activityInfo.packageName }.toSet()
+    }
+
+    private fun caughtByPolice(pkg: String) {
+        if (pkg !in homePkgs) Store.ban(this, pkg, TrustedClock.now(this) + Store.SITE_BAN_MS)
+        Store.addSave(this)
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        main.postDelayed({ alarm.show() }, 300)
+    }
+
+    /** Mutfak fotoğrafı onaylandı. */
+    fun kitchenDone() {
+        alarm.stop()
+        main.postDelayed({ shield.show("Aferin, mutfağa gittin. Şimdi 2 dakika ayetlerle sakinleş.") }, 1500)
+    }
 
     private val main = Handler(Looper.getMainLooper())
     private var lastSettingsScan = 0L
@@ -74,6 +113,10 @@ class KalkanService : AccessibilityService() {
         super.onServiceConnected()
         Store.migrate(this)
         TrustedClock.syncFromNetwork(this)
+        instance = this
+        watcher.start()
+        // Uygulama kapatılıp açıldıysa ve alarm çalıyorduysa geri gelsin
+        if (Store.alarmActive(this)) main.postDelayed({ alarm.show() }, 1000)
         toast("İffet Kalkanı aktif. Allah yardımcın olsun 🤲")
     }
 
@@ -100,6 +143,21 @@ class KalkanService : AccessibilityService() {
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         e ?: return
         val pkg = e.packageName?.toString() ?: return
+
+        // Ekran polisi ve alarm için: hangi uygulama önde, telefon kullanılıyor mu
+        if (pkg != "com.android.systemui") {
+            watcher.noteActivity()
+            // Kendi kapsül/alarm pencerelerimiz önde sayılmasın, sadece kendi ekranlarımız (Activity) sayılsın
+            val ownOverlay = pkg == packageName && e.className?.toString()?.endsWith("Activity") != true
+            if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !ownOverlay) {
+                foregroundPkg = pkg
+                if (alarm.isShowing) {
+                    val call = pkg in callPkgs
+                    alarm.setHidden(call || pkg in cameraPkgs || pkg == packageName, forCall = call)
+                }
+            }
+        }
+
         if (pkg == packageName || pkg == "com.android.systemui") return
         val now = TrustedClock.now(this)
         TrustedClock.syncFromNetwork(this) // 15 dakikada bir internetten saati düzeltir
@@ -283,7 +341,7 @@ class KalkanService : AccessibilityService() {
         if (pkg in browsers) performGlobalAction(GLOBAL_ACTION_BACK)
         performGlobalAction(GLOBAL_ACTION_HOME)
 
-        if (shield.isShowing) return // ayet ekranı zaten her şeyi kaplıyor
+        if (shield.isShowing || alarm.isShowing) return // ayet/alarm ekranı zaten her şeyi kaplıyor
         val now = TrustedClock.now(this)
         if (now - lastKick < 1500) return // uyarı ekranı zaten açılıyor
         lastKick = now
@@ -305,6 +363,12 @@ class KalkanService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onDestroy() {
+        instance = null
+        watcher.stop()
+        island.hide()
+        val alarmWasOn = Store.alarmActive(this)
+        alarm.stop()
+        Store.setAlarmActive(this, alarmWasOn) // alarm durumu korunur, servis geri açılınca devam eder
         shield.hide()
         super.onDestroy()
     }
