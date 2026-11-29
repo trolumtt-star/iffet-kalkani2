@@ -14,11 +14,11 @@ import java.io.ByteArrayOutputStream
 import kotlin.concurrent.thread
 
 /**
- * EKRAN POLİSİ: telefonu kullanırken 5 dakikada bir ekran görüntüsü alır ve Gemini'ye
- * "ekranda kışkırtıcı bir şey var mı?" diye sorar.
+ * EKRAN POLİSİ: SADECE riskli uygulamalarda (TikTok, Instagram, tarayıcılar...) ekran görüntüsü alır
+ * ve Gemini'ye "ekranda kışkırtıcı bir şey var mı?" diye sorar. Müzik, mesaj vb. uygulamalara karışmaz.
  *
+ *  - Uygulamaya girdikten 30 sn sonra ilk kontrol, sonra o uygulamanın aralığıyla (5 dk / gizli sekmede 2 dk).
  *  - Sadece ekran açık, kilit açık ve son 1 dakikada telefon kullanılmışken bakar.
- *  - Ana ekranda, aramadayken ve bu uygulamanın kendi ekranlarında bakmaz.
  *  - Ekran görüntüsü alınırken üstte polis kapsülü çıkar ve ekrana dokunulamaz.
  *  - Görüntü sadece Gemini'ye gönderilir, telefona kaydedilmez.
  *  - Android 11 ve üstü gerekir (ekran görüntüsü izni).
@@ -27,11 +27,17 @@ class ScreenWatcher(
     private val svc: AccessibilityService,
     private val island: PoliceIsland,
     private val foreground: () -> String?,
+    /** Bu uygulama kaç dakikada bir kontrol edilsin? null = hiç kontrol etme. */
+    private val intervalFor: (String) -> Long?,
     private val canCheckNow: (String) -> Boolean,
-    private val onCaught: (String) -> Unit
+    private val onCaught: (String) -> Unit,
+    private val onCheckStart: () -> Unit = {},
+    private val onCheckEnd: () -> Unit = {}
 ) {
     companion object {
         const val INTERVAL_MS = 5 * 60_000L
+        const val INCOGNITO_INTERVAL_MS = 2 * 60_000L
+        private const val FIRST_CHECK_MS = 30_000L
         private const val ACTIVE_WINDOW_MS = 60_000L
         private const val MIN_ISLAND_MS = 2_500L
 
@@ -55,17 +61,24 @@ class ScreenWatcher(
     private val keyguard = svc.getSystemService(KeyguardManager::class.java)
 
     @Volatile private var lastUserActivity = 0L
-    private var lastCheck = 0L
+    private val lastCheck = HashMap<String, Long>()
+    private val enteredAt = HashMap<String, Long>()
+    private var current: String? = null
     private var busy = false
+
+    /** Servis önde olan uygulama değişince çağırır. */
+    fun noteForeground(pkg: String) {
+        if (pkg == current) return
+        current = pkg
+        enteredAt[pkg] = SystemClock.elapsedRealtime()
+    }
 
     /** Servis her olay aldığında çağırır: telefon şu an kullanılıyor. */
     fun noteActivity() { lastUserActivity = SystemClock.elapsedRealtime() }
 
     fun start() {
-        // İlk kontrol açıldıktan 1 dakika sonra
-        lastCheck = SystemClock.elapsedRealtime() - INTERVAL_MS + 60_000L
         h.removeCallbacks(loop)
-        h.postDelayed(loop, 20_000L)
+        h.postDelayed(loop, 10_000L)
     }
 
     fun stop() { h.removeCallbacks(loop) }
@@ -73,20 +86,25 @@ class ScreenWatcher(
     private val loop = object : Runnable {
         override fun run() {
             try { maybeCheck() } catch (_: Exception) {}
-            h.postDelayed(this, 20_000L)
+            h.postDelayed(this, 10_000L)
         }
     }
 
     private fun maybeCheck() {
         if (!supported || busy || !Store.watchEnabled(svc)) return
         val now = SystemClock.elapsedRealtime()
-        if (now - lastCheck < INTERVAL_MS) return
+        val pkg = foreground() ?: return
+        val interval = intervalFor(pkg) ?: return                       // bu uygulama izlenmiyor
+        val entered = enteredAt[pkg] ?: now
+        val last = lastCheck[pkg] ?: 0L
+        val due = if (last < entered) now - entered >= FIRST_CHECK_MS   // uygulamaya yeni girdi
+                  else now - last >= interval
+        if (!due) return
         if (now - lastUserActivity > ACTIVE_WINDOW_MS) return          // telefonu kullanmıyor
         if (!power.isInteractive || keyguard.isKeyguardLocked) return   // ekran kapalı / kilitli
         if (Store.apiKeys(svc).isEmpty()) return
-        val pkg = foreground() ?: return
         if (!canCheckNow(pkg)) return
-        lastCheck = now
+        lastCheck[pkg] = now
         runCheck(pkg)
     }
 
@@ -94,6 +112,7 @@ class ScreenWatcher(
         if (Build.VERSION.SDK_INT < 30) return
         busy = true
         val shownAt = SystemClock.elapsedRealtime()
+        onCheckStart()
         island.show()
         island.blockTouches()
 
@@ -130,7 +149,7 @@ class ScreenWatcher(
     private fun finish(shownAt: Long) {
         island.unblockTouches()
         val wait = (MIN_ISLAND_MS - (SystemClock.elapsedRealtime() - shownAt)).coerceAtLeast(0)
-        h.postDelayed({ island.hide(); busy = false }, wait)
+        h.postDelayed({ island.hide(); busy = false; h.postDelayed(onCheckEnd, 350) }, wait)
     }
 
     /** Görüntüyü küçültüp JPEG'e çevirir (Gemini'ye ~720 px yeterli, kota ve internet için ucuz). */

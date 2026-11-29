@@ -20,6 +20,38 @@ object Store {
         p(c).edit().remove("adult").remove("safe").putInt("data_ver", 2).apply()
     }
 
+    // --- Günlük kaydırma sayacı (TikTok, Instagram...) ---
+    /** Bugünün anahtarı, güvenilir saate göre (saati değiştirmek sayacı sıfırlamaz). */
+    fun dayKey(c: Context): String =
+        java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date(TrustedClock.now(c)))
+
+    fun scrollsToday(c: Context) = p(c).getInt("scroll_${dayKey(c)}", 0)
+    fun scrollsToday(c: Context, pkg: String) = p(c).getInt("scroll_${dayKey(c)}_$pkg", 0)
+
+    fun addScroll(c: Context, pkg: String): Int {
+        val d = dayKey(c)
+        val total = p(c).getInt("scroll_$d", 0) + 1
+        val app = p(c).getInt("scroll_${d}_$pkg", 0) + 1
+        val apps = HashSet(p(c).getStringSet("scroll_apps_$d", emptySet())!!).apply { add(pkg) }
+        p(c).edit().putInt("scroll_$d", total).putInt("scroll_${d}_$pkg", app)
+            .putStringSet("scroll_apps_$d", apps).apply()
+        return total
+    }
+
+    /** Bugün hangi uygulamada kaç kaydırma: çoktan aza. */
+    fun scrollAppsToday(c: Context): List<Pair<String, Int>> {
+        val d = dayKey(c)
+        return p(c).getStringSet("scroll_apps_$d", emptySet())!!
+            .map { it to p(c).getInt("scroll_${d}_$it", 0) }
+            .sortedByDescending { it.second }
+    }
+
+    fun scrollsYesterday(c: Context): Int {
+        val y = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+            .format(java.util.Date(TrustedClock.now(c) - 86_400_000L))
+        return p(c).getInt("scroll_$y", 0)
+    }
+
     // --- Ekran polisi ---
     fun watchEnabled(c: Context) = p(c).getBoolean("watch_enabled", true)
     fun setWatchEnabled(c: Context, on: Boolean) = p(c).edit().putBoolean("watch_enabled", on).apply()

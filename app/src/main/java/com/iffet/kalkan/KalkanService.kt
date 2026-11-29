@@ -62,6 +62,63 @@ class KalkanService : AccessibilityService() {
         "com.android.dialer", "com.android.server.telecom", "com.huawei.contacts", "com.miui.voip"
     )
 
+    /** Kısa video uygulamaları: kaydırma sayacı burada görünür, polis 5 dk'da bir bakar. */
+    private val videoApps = mapOf(
+        "com.zhiliaoapp.musically" to "TikTok", "com.ss.android.ugc.trill" to "TikTok",
+        "com.zhiliaoapp.musically.go" to "TikTok Lite", "com.ss.android.ugc.aweme" to "TikTok",
+        "com.instagram.android" to "Instagram", "com.instagram.lite" to "Instagram Lite",
+        "com.google.android.youtube" to "YouTube", "com.facebook.katana" to "Facebook",
+        "com.facebook.lite" to "Facebook Lite", "com.snapchat.android" to "Snapchat",
+        "video.like" to "Likee", "com.kwai.video" to "Kwai", "com.kwai.bulldog" to "Kwai"
+    )
+
+    /** Polisin baktığı diğer riskli uygulamalar (sayaç yok). */
+    private val otherWatched = setOf(
+        "com.reddit.frontpage", "com.pinterest", "com.tumblr", "com.instagram.barcelona",
+        "com.discord", "com.vkontakte.android", "com.bigo.live", "sg.bigo.live", "tv.periscope.android"
+    )
+
+    /** Hangi uygulamada kaç dakikada bir bakılsın. Listede olmayanlara (müzik, mesaj...) hiç bakılmaz. */
+    private fun watchInterval(pkg: String): Long? = when {
+        pkg in browsers -> if (browserLooksIncognito()) ScreenWatcher.INCOGNITO_INTERVAL_MS else ScreenWatcher.INTERVAL_MS
+        pkg in videoApps || pkg in otherWatched -> ScreenWatcher.INTERVAL_MS
+        else -> null
+    }
+
+    private fun browserLooksIncognito(): Boolean {
+        val root = try { rootInActiveWindow } catch (_: Exception) { null } ?: return false
+        if (inIncognito(root)) return true
+        // Sekme düğmesinde/araç çubuğunda "gizli" yazıyor mu
+        // ("Gizli"/"Özel" aranmaz: sayfalardaki "gizlilik", "özel fiyat" gibi yazılara takılır)
+        return listOf("Incognito", "InPrivate")
+            .any { root.findAccessibilityNodeInfosByText(it).isNotEmpty() }
+    }
+
+    private val counter by lazy { ScrollCounter(this) }
+    private var lastScrollCount = 0L
+    private val lastScrollIndex = HashMap<String, Int>()
+
+    /** Video uygulamasındayken kaydırmayı say. */
+    private fun countScroll(pkg: String, e: AccessibilityEvent) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val idx = e.fromIndex
+        val prev = lastScrollIndex[pkg]
+        val counted = if (idx >= 0 && e.toIndex >= 0) {
+            // Liste/sayfa geçişi: görünen ilk öğe değiştiyse yeni video
+            idx != prev && now - lastScrollCount > 450
+        } else now - lastScrollCount > 900
+        if (idx >= 0) lastScrollIndex[pkg] = idx
+        if (!counted || prev == null && idx >= 0) return // ilk olay sadece başlangıç konumu
+        lastScrollCount = now
+        counter.increment(Store.addScroll(this, pkg))
+    }
+
+    private fun updateCounter(pkg: String) {
+        if (pkg in videoApps && !island.isShowing && !shield.isShowing && !alarm.isShowing) {
+            counter.show(Store.scrollsToday(this))
+        } else if (counter.isShowing) counter.hide()
+    }
+
     private val shield by lazy { ShieldOverlay(this) }
     private val alarm by lazy { AlarmOverlay(this) }
     private val island by lazy { PoliceIsland(this) }
@@ -70,6 +127,9 @@ class KalkanService : AccessibilityService() {
     private val watcher by lazy {
         ScreenWatcher(this, island,
             foreground = { foregroundPkg },
+            intervalFor = { pkg -> watchInterval(pkg) },
+            onCheckStart = { counter.hide() },
+            onCheckEnd = { foregroundPkg?.let { updateCounter(it) } },
             canCheckNow = { pkg ->
                 pkg != packageName && pkg !in homePkgs && pkg !in callPkgs && pkg !in settingsPkgs &&
                     pkg != "com.android.systemui" && !shield.isShowing && !alarm.isShowing
@@ -151,6 +211,8 @@ class KalkanService : AccessibilityService() {
             val ownOverlay = pkg == packageName && e.className?.toString()?.endsWith("Activity") != true
             if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !ownOverlay) {
                 foregroundPkg = pkg
+                watcher.noteForeground(pkg)
+                updateCounter(pkg)
                 if (alarm.isShowing) {
                     val call = pkg in callPkgs
                     alarm.setHidden(call || pkg in cameraPkgs || pkg == packageName, forCall = call)
@@ -159,6 +221,12 @@ class KalkanService : AccessibilityService() {
         }
 
         if (pkg == packageName || pkg == "com.android.systemui") return
+
+        if (e.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && pkg in videoApps) {
+            countScroll(pkg, e)
+            return
+        }
+
         val now = TrustedClock.now(this)
         TrustedClock.syncFromNetwork(this) // 15 dakikada bir internetten saati düzeltir
 

@@ -31,6 +31,8 @@ class MainActivity : Activity() {
     private lateinit var bestTv: TextView
     private lateinit var resetBtn: TextView
     private lateinit var watchSwitch: Switch
+    private lateinit var scrollNum: TextView
+    private lateinit var scrollInfo: TextView
     private lateinit var watchInfo: TextView
     private lateinit var a11yRow: View
     private lateinit var adminRow: View
@@ -107,6 +109,16 @@ class MainActivity : Activity() {
             addView(daysNum); addView(daysSub); addView(savesTv); addView(bestTv); addView(resetBtn)
         })
 
+        // --- Bugünkü kaydırma sayısı ---
+        col.addView(card().apply {
+            addView(label("Bugün kaydırılan video"))
+            scrollNum = text("0", 40f, true, C.GOLD).apply {
+                setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL))
+            }
+            addView(scrollNum)
+            scrollInfo = text("", 13f, color = C.MUTED); addView(scrollInfo)
+        })
+
         // --- Günün ayeti (her gün değişir) ---
         val day = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
         val dv = Content.verses[day % Content.verses.size]
@@ -163,7 +175,7 @@ class MainActivity : Activity() {
             }
             addView(a11yBtn); addView(adminBtn)
             watchSwitch = Switch(this@MainActivity).apply {
-                text = "Ekran polisi (5 dk'da bir kontrol)"
+                text = "Ekran polisi"
                 textSize = 15f
                 setTextColor(C.TEXT)
                 setPadding(0, dp(10), 0, dp(4))
@@ -213,6 +225,10 @@ class MainActivity : Activity() {
         })
     }
 
+    private fun appName(pkg: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    } catch (_: Exception) { pkg }
+
     private fun askReset() {
         AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Günü sıfırla")
@@ -254,10 +270,17 @@ class MainActivity : Activity() {
 
         geminiStatus.text = "Anahtar: ${Store.apiKeys(this).size} · Model: ${Store.models(this).size}\n${GeminiChecker.lastStatus}"
 
+        val today = Store.scrollsToday(this)
+        scrollNum.text = today.toString()
+        scrollNum.setTextColor(when { today >= 100 -> 0xFFFF5A52.toInt(); today >= 50 -> 0xFFFFB347.toInt(); else -> C.GOLD })
+        val apps = Store.scrollAppsToday(this).joinToString("\n") { (pkg, n) -> "${appName(pkg)}: $n" }
+        scrollInfo.text = (if (apps.isEmpty()) "Bugün hiç kaydırmadın. Maşallah." else apps) +
+            "\nDün: ${Store.scrollsYesterday(this)}"
+
         watchInfo.text = when {
             !ScreenWatcher.supported -> "Ekran polisi Android 11 ve üstünde çalışır."
             Store.apiKeys(this).isEmpty() -> "Ekran polisi için Gemini anahtarı lazım."
-            else -> "Telefonu kullanırken ekranın görüntüsü Gemini'ye sorulur, kaydedilmez. Kışkırtıcı bir şey görürse alarm çalar, mutfağın fotoğrafını çekene kadar susmaz."
+            else -> "Sadece TikTok, Instagram, YouTube, Facebook, Snapchat, Reddit gibi uygulamalarda ve tarayıcılarda 5 dk'da bir (gizli sekmede 2 dk) ekrana bakar. Müzik, mesaj vb. uygulamalara karışmaz. Görüntü Gemini'ye sorulur, kaydedilmez. Kışkırtıcı bir şey görürse alarm çalar, mutfağın fotoğrafını çekene kadar susmaz."
         }
         // Kapatmak kilide bağlı; açmak her zaman serbest
         watchSwitch.isEnabled = ScreenWatcher.supported && (unlocked || !watchSwitch.isChecked)
