@@ -117,6 +117,12 @@ object Store {
     fun familyNumbersText(c: Context) = familyNumbers(c).joinToString("\n")
     fun familyName(c: Context) = p(c).getString("family_name", "") ?: ""
     fun familyTemplate(c: Context) = p(c).getString("family_template", null) ?: FamilyAlert.DEFAULT_TEMPLATE
+    /** Gönderme yolları. Açmak serbest, kapatmak 48 saat. */
+    fun familySms(c: Context) = p(c).getBoolean("family_sms", true)
+    fun familyWa(c: Context) = p(c).getBoolean("family_wa", true)
+    fun setFamilySms(c: Context, on: Boolean) = p(c).edit().putBoolean("family_sms", on).apply()
+    fun setFamilyWa(c: Context, on: Boolean) = p(c).edit().putBoolean("family_wa", on).apply()
+
     fun familyLastSent(c: Context) = p(c).getLong("family_last", 0L)
     fun setFamilyLastSent(c: Context, t: Long) = p(c).edit().putLong("family_last", t).apply()
 

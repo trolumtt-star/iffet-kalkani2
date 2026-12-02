@@ -119,6 +119,13 @@ class KalkanService : AccessibilityService() {
         } else if (counter.isShowing) counter.hide()
     }
 
+    val whatsApp by lazy {
+        WhatsAppSender(this) { busy ->
+            if (shield.isShowing) shield.setHiddenForCall(busy)
+            if (alarm.isShowing) alarm.setHidden(busy)
+        }
+    }
+
     private val shield by lazy { ShieldOverlay(this) }
     private val alarm by lazy { AlarmOverlay(this) }
     private val island by lazy { PoliceIsland(this) }
@@ -214,7 +221,7 @@ class KalkanService : AccessibilityService() {
                 foregroundPkg = pkg
                 watcher.noteForeground(pkg)
                 updateCounter(pkg)
-                if (alarm.isShowing) {
+                if (alarm.isShowing && !whatsApp.sending) {
                     val call = pkg in callPkgs
                     alarm.setHidden(call || pkg in cameraPkgs || pkg == packageName, forCall = call)
                 }
@@ -270,6 +277,9 @@ class KalkanService : AccessibilityService() {
                 return
             }
         }
+
+        // Aileye WhatsApp mesajı gönderilirken WhatsApp'a karışma
+        if (whatsApp.sending && pkg.startsWith("com.whatsapp")) return
 
         // 3) Klavyeyle +18 bir şey yazdı (her uygulamada)
         if (e.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED && !e.isPassword) {

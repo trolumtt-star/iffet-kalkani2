@@ -39,6 +39,8 @@ class MainActivity : Activity() {
     private lateinit var famNameIn: EditText
     private lateinit var famMsgIn: EditText
     private lateinit var famInfo: TextView
+    private lateinit var waSwitch: Switch
+    private lateinit var smsSwitch: Switch
     private lateinit var scrollNum: TextView
     private lateinit var scrollInfo: TextView
     private lateinit var watchInfo: TextView
@@ -205,8 +207,24 @@ class MainActivity : Activity() {
 
         // --- Aile bildirimi ---
         col.addView(card().apply {
-            addView(label("Aile bildirimi (SMS)"))
-            addView(text("Ekran polisi kışkırtıcı bir şey yakalarsa, +18 bir siteye girersen ya da kalkanı kapatmaya çalışırsan bu numaralara otomatik SMS gider. Klavyede yazdıkların için gitmez.", 13f, color = C.MUTED))
+            addView(label("Aile bildirimi"))
+            addView(text("Ekran polisi kışkırtıcı bir şey yakalarsa, +18 bir siteye girersen ya da kalkanı kapatmaya çalışırsan bu numaralara otomatik mesaj gider. Klavyede yazdıkların için gitmez.", 13f, color = C.MUTED))
+            waSwitch = Switch(this@MainActivity).apply {
+                text = "WhatsApp'tan gönder"
+                textSize = 15f; setTextColor(C.TEXT); setPadding(0, dp(10), 0, dp(2))
+                isChecked = Store.familyWa(this@MainActivity)
+                setOnCheckedChangeListener { _, on -> Store.setFamilyWa(this@MainActivity, on) }
+            }
+            smsSwitch = Switch(this@MainActivity).apply {
+                text = "SMS olarak gönder"
+                textSize = 15f; setTextColor(C.TEXT); setPadding(0, dp(2), 0, dp(6))
+                isChecked = Store.familySms(this@MainActivity)
+                setOnCheckedChangeListener { _, on ->
+                    Store.setFamilySms(this@MainActivity, on)
+                    if (on && !FamilyAlert.hasPermission(this@MainActivity)) askSms()
+                }
+            }
+            addView(waSwitch); addView(smsSwitch)
             famNumIn = input("Her satıra bir numara (ör. 05321234567)", Store.familyNumbersText(this@MainActivity), 2,
                 InputType.TYPE_CLASS_PHONE)
             addView(famNumIn)
@@ -220,7 +238,8 @@ class MainActivity : Activity() {
             addView(famInfo)
             addView(button("Aile ayarlarını kaydet") { saveFamily() })
             addView(button("Deneme mesajı gönder", C.GREY) {
-                if (!FamilyAlert.hasPermission(this@MainActivity)) { askSms(); return@button }
+                if (Store.familySms(this@MainActivity) && !Store.familyWa(this@MainActivity) &&
+                    !FamilyAlert.hasPermission(this@MainActivity)) { askSms(); return@button }
                 val ok = FamilyAlert.test(this@MainActivity)
                 Toast.makeText(this@MainActivity, if (ok) "Deneme mesajı gönderildi" else "Gönderilemedi: numara kayıtlı mı?", Toast.LENGTH_LONG).show()
             })
@@ -280,7 +299,7 @@ class MainActivity : Activity() {
         }
         Store.saveFamily(this, n, nm, t)
         famNumIn.setText(Store.familyNumbersText(this))
-        if (!FamilyAlert.hasPermission(this)) askSms()
+        if (Store.familySms(this) && !FamilyAlert.hasPermission(this)) askSms()
         Toast.makeText(this, "Aile ayarları kaydedildi", Toast.LENGTH_SHORT).show()
     }
 
@@ -387,10 +406,20 @@ class MainActivity : Activity() {
         famMsgIn.isEnabled = unlocked; famMsgIn.alpha = if (unlocked) 1f else 0.45f
 
         val fams = Store.familyNumbers(this).size
+        // Kapatmak 48 saat, açmak serbest
+        waSwitch.isEnabled = unlocked || !waSwitch.isChecked
+        smsSwitch.isEnabled = unlocked || !smsSwitch.isChecked
+        waSwitch.alpha = if (waSwitch.isEnabled) 1f else 0.6f
+        smsSwitch.alpha = if (smsSwitch.isEnabled) 1f else 0.6f
+        val waOk = KalkanService.instance?.whatsApp?.installed == true
+        val ways = buildList {
+            if (Store.familyWa(this@MainActivity)) add(if (waOk) "WhatsApp" else "WhatsApp (yüklü değil)")
+            if (Store.familySms(this@MainActivity)) add(if (FamilyAlert.hasPermission(this@MainActivity)) "SMS" else "SMS (izin yok)")
+        }
         famInfo.text = when {
             fams == 0 -> "Henüz numara yok."
-            !FamilyAlert.hasPermission(this) -> "⚠️ SMS izni yok. Kaydet'e basınca izin iste."
-            else -> "✓ $fams numaraya bildirim gidecek."
+            ways.isEmpty() -> "⚠️ Gönderme yolu kapalı."
+            else -> "✓ $fams numaraya ${ways.joinToString(" + ")} ile bildirim gidecek."
         }
 
         val hasP = Store.hasPartner(this)

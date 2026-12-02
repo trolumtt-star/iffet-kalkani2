@@ -45,7 +45,20 @@ object FamilyAlert {
 
     private fun sendRaw(c: Context, text: String): Boolean {
         val numbers = Store.familyNumbers(c)
-        if (numbers.isEmpty() || !hasPermission(c)) return false
+        if (numbers.isEmpty()) return false
+        var sent = false
+        // WhatsApp: kalkan servisi açıksa sohbeti açıp gönder tuşuna kendisi basar
+        if (Store.familyWa(c)) {
+            KalkanService.instance?.whatsApp?.let { wa ->
+                if (wa.installed) { wa.send(numbers, text); sent = true }
+            }
+        }
+        if (Store.familySms(c) && sendSms(c, numbers, text)) sent = true
+        return sent
+    }
+
+    private fun sendSms(c: Context, numbers: List<String>, text: String): Boolean {
+        if (!hasPermission(c)) return false
         return try {
             @Suppress("DEPRECATION")
             val sms = if (Build.VERSION.SDK_INT >= 31) c.getSystemService(SmsManager::class.java) else SmsManager.getDefault()
