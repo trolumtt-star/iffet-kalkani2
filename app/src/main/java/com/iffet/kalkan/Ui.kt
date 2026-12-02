@@ -112,6 +112,13 @@ fun View.setChip(on: Boolean) {
     chip.background = context.rounded(if (on) 0x332FA36B else 0x33C9534F, 50)
 }
 
+/** Uzun süreler için: "47 sa 12 dk 05 sn". */
+fun fmtLong(ms: Long): String {
+    val s = (ms + 999) / 1000
+    val hh = s / 3600; val mm = (s % 3600) / 60; val ss = s % 60
+    return if (hh > 0) "%d sa %02d dk %02d sn".format(hh, mm, ss) else "%02d dk %02d sn".format(mm, ss)
+}
+
 fun fmt(ms: Long): String {
     val s = (ms + 999) / 1000
     return "%02d:%02d".format(s / 60, s % 60)

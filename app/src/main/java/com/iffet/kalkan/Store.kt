@@ -4,8 +4,8 @@ import android.content.Context
 
 /** Tüm ayarlar ve zamanlayıcılar. Zamanlar "başlangıç anı" olarak saklanır, yani uygulama kapansa da süre işler. */
 object Store {
-    const val WAIT_MS = 10 * 60_000L        // değişiklik için bekleme
-    const val OPEN_MS = 10 * 60_000L        // bekleme bitince ayarların açık kaldığı süre
+    const val WAIT_MS = 48 * 3_600_000L     // kalkanı gevşetmek için bekleme: 48 saat (dürtü bu kadar dayanmaz)
+    const val OPEN_MS = 30 * 60_000L        // bekleme bitince kilidin açık kaldığı süre
     const val TYPE_BAN_MS = 2 * 60_000L     // +18 yazınca uygulama yasağı
     const val SITE_BAN_MS = 5 * 60_000L     // +18 site açınca tarayıcı yasağı
 
@@ -85,7 +85,7 @@ object Store {
             .apply()
     }
 
-    // --- 10 dakikalık kilit ---
+    // --- 48 saatlik kilit ---
     private fun req(c: Context) = p(c).getLong("unlock_req", 0L)
 
     fun requestUnlock(c: Context) {
@@ -107,8 +107,85 @@ object Store {
         return if (t in WAIT_MS until WAIT_MS + OPEN_MS) WAIT_MS + OPEN_MS - t else 0
     }
 
-    /** Kurulum bitmediyse her şey açık; bittiyse sadece 10 dk beklemeden sonraki pencerede açık. */
+    /** Kurulum bitmediyse her şey açık; bittiyse sadece 48 saat beklemeden (ya da arkadaş şifresinden) sonra açık. */
     fun isUnlocked(c: Context) = !setupDone(c) || openMsLeft(c) > 0
+
+    // --- Aile bildirimi (SMS) ---
+    fun familyNumbers(c: Context): List<String> =
+        splitList(p(c).getString("family_numbers", "") ?: "").map { it.filter { ch -> ch.isDigit() || ch == '+' } }
+            .filter { it.length >= 7 }
+    fun familyNumbersText(c: Context) = familyNumbers(c).joinToString("\n")
+    fun familyName(c: Context) = p(c).getString("family_name", "") ?: ""
+    fun familyTemplate(c: Context) = p(c).getString("family_template", null) ?: FamilyAlert.DEFAULT_TEMPLATE
+    fun familyLastSent(c: Context) = p(c).getLong("family_last", 0L)
+    fun setFamilyLastSent(c: Context, t: Long) = p(c).edit().putLong("family_last", t).apply()
+
+    /** Kilitliyken: sadece numara EKLEMEK serbest. Numara silmek, isim/mesaj değiştirmek 48 saat bekler. */
+    fun familyIsStricter(c: Context, numbers: String, name: String, template: String): Boolean {
+        val newNums = splitList(numbers).map { it.filter { ch -> ch.isDigit() || ch == '+' } }.toSet()
+        return newNums.containsAll(familyNumbers(c)) && name.trim() == familyName(c) &&
+            template.trim().ifEmpty { FamilyAlert.DEFAULT_TEMPLATE } == familyTemplate(c)
+    }
+
+    fun saveFamily(c: Context, numbers: String, name: String, template: String) {
+        p(c).edit()
+            .putString("family_numbers", splitList(numbers).joinToString("\n"))
+            .putString("family_name", name.trim())
+            .putString("family_template", template.trim().ifEmpty { FamilyAlert.DEFAULT_TEMPLATE })
+            .apply()
+    }
+
+    // --- Arkadaş şifresi: güvendiğin biri koyar, sen bilmezsin. Girilirse beklemeden açılır. ---
+    private fun hash(c: Context, pw: String): String {
+        var salt = p(c).getString("partner_salt", null)
+        if (salt == null) {
+            salt = java.util.UUID.randomUUID().toString()
+            p(c).edit().putString("partner_salt", salt).apply()
+        }
+        val d = java.security.MessageDigest.getInstance("SHA-256").digest((salt + pw).toByteArray())
+        return d.joinToString("") { "%02x".format(it) }
+    }
+
+    fun hasPartner(c: Context) = p(c).getString("partner_hash", null) != null
+
+    fun setPartner(c: Context, pw: String) {
+        if (pw.isBlank()) p(c).edit().remove("partner_hash").apply()
+        else p(c).edit().putString("partner_hash", hash(c, pw.trim())).apply()
+    }
+
+    /** Yanlış denemede 3 hak; 3 yanlışta 1 saat kilitlenir (şifre tahmin edilemesin). */
+    fun partnerLockMsLeft(c: Context): Long =
+        (p(c).getLong("partner_lock_until", 0L) - TrustedClock.now(c)).coerceAtLeast(0)
+
+    fun tryPartner(c: Context, pw: String): Boolean {
+        if (!hasPartner(c) || partnerLockMsLeft(c) > 0) return false
+        if (hash(c, pw.trim()) == p(c).getString("partner_hash", null)) {
+            // Bekleme bitmiş gibi: kilit şimdi 30 dk açılır
+            p(c).edit().putLong("unlock_req", TrustedClock.now(c) - WAIT_MS).putInt("partner_fails", 0).apply()
+            return true
+        }
+        val fails = p(c).getInt("partner_fails", 0) + 1
+        val e = p(c).edit().putInt("partner_fails", fails % 3)
+        if (fails >= 3) e.putLong("partner_lock_until", TrustedClock.now(c) + 3_600_000L)
+        e.apply()
+        return false
+    }
+
+    /**
+     * Kilitliyken sadece kalkanı SIKILAŞTIRAN değişiklikler kaydedilir:
+     * anahtar/kelime eklemek, izinli site silmek. Silmek/gevşetmek 48 saat bekler.
+     */
+    fun isStricter(c: Context, keys: String, models: String, words: String, allow: String): Boolean {
+        val oldKeys = apiKeys(c).toSet()
+        val newKeys = splitList(keys).toSet()
+        val oldWords = extraWords(c).split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        val newWords = words.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        val oldAllow = allowList(c).toSet()
+        val newAllow = splitList(allow).mapNotNull { Detector.domainOf(it) }.toSet()
+        val sameModels = splitList(models).ifEmpty { DEFAULT_MODELS } == models(c)
+        return newKeys.containsAll(oldKeys) && newWords.containsAll(oldWords) &&
+            oldAllow.containsAll(newAllow) && sameModels
+    }
 
     // --- Uygulama yasakları ---
     fun ban(c: Context, pkg: String, until: Long) {

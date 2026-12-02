@@ -146,6 +146,7 @@ class KalkanService : AccessibilityService() {
     }
 
     private fun caughtByPolice(pkg: String) {
+        FamilyAlert.caught(this, "ekran polisi telefonunda kışkırtıcı içerik yakaladı")
         if (pkg !in homePkgs) Store.ban(this, pkg, TrustedClock.now(this) + Store.SITE_BAN_MS)
         Store.addSave(this)
         performGlobalAction(GLOBAL_ACTION_HOME)
@@ -265,7 +266,7 @@ class KalkanService : AccessibilityService() {
             if (screenMentionsUs()) {
                 performGlobalAction(GLOBAL_ACTION_BACK)
                 performGlobalAction(GLOBAL_ACTION_HOME)
-                toast("Kalkan kilitli. Değişiklik için uygulamadan 10 dk bekleme başlat.")
+                toast("Kalkan kilitli. Kapatmak için 48 saat beklemen gerekiyor.")
                 return
             }
         }
@@ -395,6 +396,8 @@ class KalkanService : AccessibilityService() {
     private fun canBan(pkg: String) = pkg !in settingsPkgs && pkg !in homePkgs
 
     private fun punish(pkg: String, ms: Long, reason: String) {
+        // +18 site (kesin yakalama) -> aileye SMS. Klavye kelimeleri için gitmez.
+        if (ms == Store.SITE_BAN_MS) FamilyAlert.caught(this, "+18 bir siteye girmeye çalıştı")
         val until = TrustedClock.now(this) + ms
         if (canBan(pkg)) Store.ban(this, pkg, until)
         lastUrl = "" // yasak bitip geri dönünce aynı sekme tekrar kontrol edilsin
@@ -429,6 +432,14 @@ class KalkanService : AccessibilityService() {
     private fun toast(msg: String) = main.post { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
 
     override fun onInterrupt() {}
+
+    /** Erişilebilirlik izni kapatılınca çağrılır. Kilitliyken kapatıldıysa aile haberdar olur. */
+    override fun onUnbind(intent: Intent?): Boolean {
+        if (Store.setupDone(this) && !Store.isUnlocked(this)) {
+            FamilyAlert.important(this, "kalkanı kilitliyken kapattı (erişilebilirlik izni kaldırıldı)")
+        }
+        return super.onUnbind(intent)
+    }
 
     override fun onDestroy() {
         instance = null
