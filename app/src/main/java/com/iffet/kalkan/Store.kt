@@ -123,7 +123,9 @@ object Store {
     /** Kilitliyken: sadece numara EKLEMEK serbest. Numara silmek, isim/mesaj değiştirmek 48 saat bekler. */
     fun familyIsStricter(c: Context, numbers: String, name: String, template: String): Boolean {
         val newNums = splitList(numbers).map { it.filter { ch -> ch.isDigit() || ch == '+' } }.toSet()
-        return newNums.containsAll(familyNumbers(c)) && name.trim() == familyName(c) &&
+        // İsim ilk kez yazılıyorsa (boşsa) serbest
+        val nameOk = name.trim() == familyName(c) || familyName(c).isBlank()
+        return newNums.containsAll(familyNumbers(c)) && nameOk &&
             template.trim().ifEmpty { FamilyAlert.DEFAULT_TEMPLATE } == familyTemplate(c)
     }
 

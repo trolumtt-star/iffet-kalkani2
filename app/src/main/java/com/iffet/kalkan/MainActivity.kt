@@ -301,7 +301,8 @@ class MainActivity : Activity() {
 
     private fun partnerAction() {
         val pw = partnerIn.text.toString()
-        if (Store.isUnlocked(this)) {
+        // Şifre yoksa ilk kez koymak kilitliyken de serbest (değiştirmek/kaldırmak 48 saat)
+        if (Store.isUnlocked(this) || (!Store.hasPartner(this) && pw.isNotBlank())) {
             // Kilit açıkken: arkadaş kendi şifresini koyar (boş bırakırsa şifre kaldırılır)
             Store.setPartner(this, pw)
             partnerIn.setText("")
@@ -381,7 +382,8 @@ class MainActivity : Activity() {
 
         // Kilitliyken de yazılabilir; kaydederken sadece sıkılaştıran değişiklikler kabul edilir
         modelIn.isEnabled = unlocked; modelIn.alpha = if (unlocked) 1f else 0.45f
-        famNameIn.isEnabled = unlocked; famNameIn.alpha = if (unlocked) 1f else 0.45f
+        val nameOpen = unlocked || Store.familyName(this).isBlank()
+        famNameIn.isEnabled = nameOpen; famNameIn.alpha = if (nameOpen) 1f else 0.45f
         famMsgIn.isEnabled = unlocked; famMsgIn.alpha = if (unlocked) 1f else 0.45f
 
         val fams = Store.familyNumbers(this).size
@@ -399,14 +401,17 @@ class MainActivity : Activity() {
             partnerBtn.text = "Şifreyi kaydet (arkadaşın yazsın)"
             partnerBtn.isEnabled = true
             listOf(partnerLabel, partnerInfo, partnerIn, partnerBtn).forEach { it.visibility = View.VISIBLE }
-        } else if (hasP) {
+        } else if (!hasP) {
+            partnerInfo.text = "Telefonu güvendiğin birine ver, kendi bildiği bir şifre yazsın; sen görme. Acil bir durumda o kişi şifreyi girip kilidi beklemeden açabilir. (İlk kez koymak serbest, değiştirmek 48 saat.)"
+            partnerBtn.text = "Şifreyi kaydet (arkadaşın yazsın)"
+            partnerBtn.isEnabled = true
+            listOf(partnerLabel, partnerInfo, partnerIn, partnerBtn).forEach { it.visibility = View.VISIBLE }
+        } else {
             partnerInfo.text = if (pLock > 0) "3 yanlış deneme. ${fmtLong(pLock)} sonra tekrar dene."
                 else "Arkadaşın şifreyi girerse kilit beklemeden 30 dakikalığına açılır."
             partnerBtn.text = "Arkadaş şifresiyle aç"
             partnerBtn.isEnabled = pLock == 0L
             listOf(partnerLabel, partnerInfo, partnerIn, partnerBtn).forEach { it.visibility = View.VISIBLE }
-        } else {
-            listOf(partnerLabel, partnerInfo, partnerIn, partnerBtn).forEach { it.visibility = View.GONE }
         }
 
         if (!setup) {
