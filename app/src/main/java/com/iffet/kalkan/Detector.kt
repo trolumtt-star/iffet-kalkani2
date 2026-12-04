@@ -135,7 +135,8 @@ object Detector {
         if (squeezeLight(light).any { fuzzyContains(it, "sikis") }) return true
         val tokens = squeeze(n)
         if (tokens.any { tok -> fuzzyWords.any { fuzzyContains(tok, it) } }) return true
-        val extra = Store.extraWords(c).split(',').map { normalize(it.trim()) }.filter { it.length >= 2 }
+        val extra = (Store.extraWords(c).split(',') + Remote.words(c))
+            .map { normalize(it.trim()) }.filter { it.length >= 2 }
         return extra.any { w ->
             n.contains(w) || cleanToken(w).let { cw -> cw.length >= 3 && tokens.any { fuzzyContains(it, cw) } }
         }
@@ -201,6 +202,12 @@ object Detector {
     fun isXDomain(d: String) = inSet(d, setOf(
         "x.com", "twitter.com", "t.co", "twimg.com", "nitter.net", "xcancel.com", "twitfix.com",
         "fxtwitter.com", "vxtwitter.com", "fixupx.com", "twstalker.com", "sotwe.com"
+    ))
+
+    fun isRedditDomain(d: String) = inSet(d, setOf(
+        "reddit.com", "redd.it", "redditmedia.com", "reddituploads.com", "redditinc.com", "reddit.app.link",
+        "teddit.net", "libreddit.org", "redlib.catsarch.com", "safereddit.com", "rdx.overdevs.com", "redditsave.com",
+        "rapidsave.com", "redgifs.com"
     ))
 
     fun isTelegramDomain(d: String) =

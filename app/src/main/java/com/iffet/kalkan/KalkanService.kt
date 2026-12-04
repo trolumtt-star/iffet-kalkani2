@@ -41,6 +41,28 @@ class KalkanService : AccessibilityService() {
         "com.mi.globalbrowser" to listOf("com.mi.globalbrowser:id/url")
     )
 
+    /** Reddit ve bilinen istemcileri. */
+    private val redditPkgs = setOf(
+        "com.reddit.frontpage", "com.laurencedawson.reddit_sync", "com.laurencedawson.reddit_sync.pro",
+        "com.rubenmayayo.reddit", "ml.docilealligator.infinityforreddit", "com.onelouder.baconreader",
+        "com.andrewshu.android.reddit", "com.andrewshu.android.redditdonation", "free.reddit.news",
+        "reddit.news", "com.consoleiq.relay", "me.edgan.redditslide", "o.o.joey", "com.phyrexian.sync"
+    )
+
+    /**
+     * Uygulama içi güncelleme sırasında (5 dk): kurulum onay ekranına ve "bilinmeyen uygulamaları yükle"
+     * izin sayfasına izin ver. Erişilebilirlik/yönetici sayfaları yine kapalı.
+     */
+    private fun selfUpdateScreen(pkg: String): Boolean {
+        if (!Store.selfUpdating(this)) return false
+        if (pkg.contains("packageinstaller")) return true
+        val root = rootInActiveWindow ?: return false
+        return listOf("Bilinmeyen", "bilinmeyen", "unknown apps", "Unknown apps", "Install unknown", "Bu kaynaktan izin ver", "Allow from this source")
+            .any { root.findAccessibilityNodeInfosByText(it).isNotEmpty() } &&
+            listOf("Erişilebilirlik", "Accessibility", "yönetici", "admin")
+                .none { root.findAccessibilityNodeInfosByText(it).isNotEmpty() }
+    }
+
     /** Telegram ve Telegram'ın bilinen kopyaları. */
     /** X (Twitter) ve bilinen istemcileri. */
     private val xPkgs = setOf(
@@ -74,7 +96,7 @@ class KalkanService : AccessibilityService() {
 
     /** Polisin baktığı diğer riskli uygulamalar (sayaç yok). */
     private val otherWatched = setOf(
-        "com.reddit.frontpage", "com.pinterest", "com.tumblr", "com.instagram.barcelona",
+        "com.pinterest", "com.tumblr", "com.instagram.barcelona",
         "com.discord", "com.vkontakte.android", "com.bigo.live", "sg.bigo.live", "tv.periscope.android"
     )
 
@@ -237,6 +259,7 @@ class KalkanService : AccessibilityService() {
 
         val now = TrustedClock.now(this)
         TrustedClock.syncFromNetwork(this) // 15 dakikada bir internetten saati düzeltir
+        Remote.refresh(this)               // 3 saatte bir uzaktan engel listesini çeker
 
         if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && shield.isShowing) {
             shield.setHiddenForCall(pkg in callPkgs)
@@ -251,9 +274,15 @@ class KalkanService : AccessibilityService() {
             }
         }
 
-        // 1b) Telegram ve X tamamen engelli
-        if (pkg in telegramPkgs || pkg in xPkgs) {
-            val name = if (pkg in xPkgs) "X (Twitter)" else "Telegram"
+        // 1b) Telegram, X, Reddit ve uzaktan eklenen uygulamalar tamamen engelli
+        val blockedName = when (pkg) {
+            in telegramPkgs -> "Telegram"
+            in xPkgs -> "X (Twitter)"
+            in redditPkgs -> "Reddit"
+            else -> Remote.blockedApps(this)[pkg]
+        }
+        if (blockedName != null) {
+            val name = blockedName
             if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) kick(pkg, 0L, "$name engelli. O kapıyı kapattın, açma.")
             return
         }
@@ -270,7 +299,7 @@ class KalkanService : AccessibilityService() {
         // 2) Kilitliyken bu uygulamanın ayarlarına / silme ekranına girmeye çalışıyor
         if (pkg in settingsPkgs && !Store.isUnlocked(this) && now - lastSettingsScan > 300) {
             lastSettingsScan = now
-            if (screenMentionsUs()) {
+            if (screenMentionsUs() && !selfUpdateScreen(pkg)) {
                 performGlobalAction(GLOBAL_ACTION_BACK)
                 performGlobalAction(GLOBAL_ACTION_HOME)
                 toast("Kalkan kilitli. Kapatmak için 48 saat beklemen gerekiyor.")
@@ -317,6 +346,11 @@ class KalkanService : AccessibilityService() {
                 val domain = Detector.domainOf(text)
                 lastDomain = domain
                 if (domain != null && Store.isAllowed(this, domain)) return // kullanıcının izin verdiği site
+                if (domain != null && (Detector.isRedditDomain(domain) || Remote.domainBlock(this, domain) != null)) {
+                    val name = if (Detector.isRedditDomain(domain)) "Reddit" else Remote.domainBlock(this, domain)
+                    kick(pkg, 0L, "$name engelli. O kapıyı kapattın, açma.")
+                    return
+                }
                 if (domain != null && Detector.isTelegramDomain(domain)) {
                     kick(pkg, 0L, "Telegram engelli. O kapıyı kapattın, açma.")
                     return

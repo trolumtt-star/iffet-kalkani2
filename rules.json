@@ -1,0 +1,23 @@
+{
+  "_aciklama": "İffet Kalkanı uzak engel listesi. Uygulama bunu 3 saatte bir okur. Sadece engel EKLER, hiçbir korumayı kaldıramaz.",
+  "apps": {
+    "com.reddit.frontpage": "Reddit",
+    "com.tumblr": "Tumblr",
+    "com.omegle.app": "Omegle",
+    "com.azarlive.android": "Azar",
+    "com.ometv": "OmeTV",
+    "com.chatous.chatrandom": "Chatrandom"
+  },
+  "domains": {
+    "reddit.com": "Reddit",
+    "redd.it": "Reddit",
+    "redgifs.com": "RedGIFs",
+    "tumblr.com": "Tumblr",
+    "omegle.com": "Omegle",
+    "ome.tv": "OmeTV",
+    "chatrandom.com": "Chatrandom",
+    "coomer.su": "Coomer",
+    "kemono.su": "Kemono"
+  },
+  "words": []
+}

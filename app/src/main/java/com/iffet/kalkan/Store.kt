@@ -110,6 +110,11 @@ object Store {
     /** Kurulum bitmediyse her şey açık; bittiyse sadece 48 saat beklemeden (ya da arkadaş şifresinden) sonra açık. */
     fun isUnlocked(c: Context) = !setupDone(c) || openMsLeft(c) > 0
 
+    // --- Uygulama içi güncelleme: kurulum ekranı 5 dk kilide takılmasın ---
+    fun allowSelfUpdate(c: Context) =
+        p(c).edit().putLong("self_update_until", TrustedClock.now(c) + 5 * 60_000L).apply()
+    fun selfUpdating(c: Context) = p(c).getLong("self_update_until", 0L) > TrustedClock.now(c)
+
     // --- Aile bildirimi (SMS) ---
     fun familyNumbers(c: Context): List<String> =
         splitList(p(c).getString("family_numbers", "") ?: "").map { it.filter { ch -> ch.isDigit() || ch == '+' } }

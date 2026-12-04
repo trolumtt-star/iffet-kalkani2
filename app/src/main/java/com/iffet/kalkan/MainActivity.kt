@@ -41,6 +41,10 @@ class MainActivity : Activity() {
     private lateinit var famInfo: TextView
     private lateinit var waSwitch: Switch
     private lateinit var smsSwitch: Switch
+    private lateinit var updateCard: LinearLayout
+    private lateinit var updateText: TextView
+    private lateinit var updateBtn: Button
+    private var updating = false
     private lateinit var scrollNum: TextView
     private lateinit var scrollInfo: TextView
     private lateinit var watchInfo: TextView
@@ -87,6 +91,18 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(28), dp(18), dp(48))
         }
+
+        // --- Güncelleme (sadece yeni sürüm varsa görünür) ---
+        updateCard = card().apply {
+            background = rounded(0x33E3C26B, 20, C.GOLD)
+            addView(label("Yeni sürüm var"))
+            updateText = text("", 14f); addView(updateText)
+            updateBtn = button("Güncelle (silmeden üstüne kurar)", C.GOLD, C.BG_BOTTOM) { doUpdate() }
+                .apply { setTypeface(typeface, Typeface.BOLD) }
+            addView(updateBtn)
+            visibility = View.GONE
+        }
+        col.addView(updateCard)
 
         // --- Üst kısım: başlık ve gün sayacı ---
         col.addView(LinearLayout(this).apply {
@@ -287,6 +303,20 @@ class MainActivity : Activity() {
         })
     }
 
+    private fun doUpdate() {
+        if (!Updater.canInstall(this)) {
+            Toast.makeText(this, "Bir kereliğine \"Bu kaynaktan izin ver\"i aç, sonra geri gelip tekrar Güncelle'ye bas.", Toast.LENGTH_LONG).show()
+            Updater.openInstallPermission(this)
+            return
+        }
+        updating = true
+        updateBtn.isEnabled = false
+        Updater.start(this) { msg ->
+            updateText.text = msg
+            if (!msg.startsWith("İndiriliyor") && !msg.startsWith("Kuruluyor")) { updating = false; updateBtn.isEnabled = true }
+        }
+    }
+
     private fun askSms() {
         requestPermissions(arrayOf(android.Manifest.permission.SEND_SMS), 7)
     }
@@ -359,7 +389,12 @@ class MainActivity : Activity() {
             .show()
     }
 
-    override fun onResume() { super.onResume(); TrustedClock.syncFromNetwork(this); h.post(tick) }
+    override fun onResume() {
+        super.onResume()
+        TrustedClock.syncFromNetwork(this)
+        Remote.refresh(this, force = true) { refresh() }
+        h.post(tick)
+    }
     override fun onPause() { h.removeCallbacks(tick); super.onPause() }
 
     private fun a11yOn(): Boolean =
@@ -371,6 +406,12 @@ class MainActivity : Activity() {
         val adm = dpm.isAdminActive(admin)
         val setup = Store.setupDone(this)
         val unlocked = Store.isUnlocked(this)
+
+        if (Updater.updateAvailable(this)) {
+            updateCard.visibility = View.VISIBLE
+            if (!updating) updateText.text = "Sürüm ${Remote.latestVersionName(this)}" +
+                Remote.latestNotes(this).let { if (it.isBlank()) "" else "\n$it" }
+        } else updateCard.visibility = View.GONE
 
         a11yRow.setChip(a11y)
         adminRow.setChip(adm)
