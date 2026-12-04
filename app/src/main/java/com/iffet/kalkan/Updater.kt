@@ -68,7 +68,7 @@ object Updater {
         }
     }
 
-    private fun download(url: String, out: File, onPct: (Int) -> Unit): Boolean = try {
+    private fun download(url: String, out: File, onPct: (Int) -> Unit): Boolean { return try {
         var u = URL(url)
         var conn: HttpURLConnection
         var hops = 0
@@ -97,7 +97,7 @@ object Updater {
         }
         conn.disconnect()
         out.length() > 100_000
-    } catch (_: Exception) { false }
+    } catch (_: Exception) { false } }
 }
 
 /** Kurulum sonucu: onay ekranını açar. */
