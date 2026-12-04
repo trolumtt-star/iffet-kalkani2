@@ -179,7 +179,8 @@ object Detector {
         "eksisozluk.com", "diyanet.gov.tr", "turkiye.gov.tr", "kuran.diyanet.gov.tr",
         "netflix.com", "crunchyroll.com", "myanimelist.net", "spotify.com", "bing.com",
         "duckduckgo.com", "yandex.com", "yandex.com.tr", "amazon.com.tr", "linkedin.com",
-        "vapi.ai", "supabase.com", "vercel.com", "aistudio.google.com"
+        "vapi.ai", "supabase.com", "vercel.com", "aistudio.google.com",
+        "world-chaos-geopolitics.onrender.com"
     )
 
     /** Adres çubuğundaki yazıdan alan adını çıkarır. Arama sorgusuysa null döner. */

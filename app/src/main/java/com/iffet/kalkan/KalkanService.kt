@@ -41,6 +41,53 @@ class KalkanService : AccessibilityService() {
         "com.mi.globalbrowser" to listOf("com.mi.globalbrowser:id/url")
     )
 
+    // --- Güvenilir siteler/oyunlar: kalkan hiç karışmaz ---
+    /** Ana ekrana uygulama olarak eklenen sitelerde adres çubuğu olmadığı için sayfa adından tanınır. */
+    private val trustedTitles = listOf("world chaos", "geopolitics 3d")
+    private val trustedDomains = setOf("world-chaos-geopolitics.onrender.com")
+    private var lastTrusted = false
+    private var lastTrustedPkg: String? = null
+    private var lastTrustCheck = 0L
+
+    private fun isTrustedScreen(pkg: String): Boolean {
+        if (pkg !in browsers && !pkg.startsWith("org.chromium.webapk")) {
+            if (pkg != lastTrustedPkg) lastTrusted = false
+            return false
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (pkg == lastTrustedPkg && now - lastTrustCheck < 600) return lastTrusted
+        lastTrustCheck = now
+        lastTrustedPkg = pkg
+        val root = try { rootInActiveWindow } catch (_: Exception) { null } ?: return lastTrusted
+
+        // Adres çubuğu varsa (normal sekme) oradan
+        val url = browsers[pkg]?.firstNotNullOfOrNull { id ->
+            root.findAccessibilityNodeInfosByViewId(id).firstOrNull()
+        }?.text?.toString()
+        val domain = url?.let { Detector.domainOf(it) }
+        if (domain != null) {
+            lastTrusted = trustedDomains.any { domain == it || domain.endsWith(".$it") }
+            return lastTrusted
+        }
+        // Adres çubuğu yoksa (ana ekrana eklenmiş site) sayfa adından
+        val title = webTitle(root)
+        lastTrusted = title != null && Detector.normalize(title).let { t -> trustedTitles.any { t.contains(it) } }
+        return lastTrusted
+    }
+
+    private fun webTitle(root: AccessibilityNodeInfo): String? {
+        val q = ArrayDeque<AccessibilityNodeInfo>(); q.add(root)
+        var seen = 0
+        while (q.isNotEmpty() && seen < 300) {
+            val n = q.removeFirst(); seen++
+            if (n.className?.toString() == "android.webkit.WebView") {
+                return (n.text ?: n.contentDescription)?.toString()
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { q.add(it) }
+        }
+        return null
+    }
+
     /** Reddit ve bilinen istemcileri. */
     private val redditPkgs = setOf(
         "com.reddit.frontpage", "com.laurencedawson.reddit_sync", "com.laurencedawson.reddit_sync.pro",
@@ -161,7 +208,8 @@ class KalkanService : AccessibilityService() {
             onCheckEnd = { foregroundPkg?.let { updateCounter(it) } },
             canCheckNow = { pkg ->
                 pkg != packageName && pkg !in homePkgs && pkg !in callPkgs && pkg !in settingsPkgs &&
-                    pkg != "com.android.systemui" && !shield.isShowing && !alarm.isShowing
+                    pkg != "com.android.systemui" && !shield.isShowing && !alarm.isShowing &&
+                    !(lastTrusted && pkg == lastTrustedPkg)
             },
             onCaught = { pkg -> caughtByPolice(pkg) })
     }
@@ -256,6 +304,9 @@ class KalkanService : AccessibilityService() {
             countScroll(pkg, e)
             return
         }
+
+        // Güvenilir site/oyun (ör. WORLD CHAOS): içerideyken HİÇBİR kontrol yapılmaz
+        if (isTrustedScreen(pkg)) return
 
         val now = TrustedClock.now(this)
         TrustedClock.syncFromNetwork(this) // 15 dakikada bir internetten saati düzeltir
