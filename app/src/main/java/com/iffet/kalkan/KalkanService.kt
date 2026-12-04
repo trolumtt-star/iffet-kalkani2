@@ -43,13 +43,16 @@ class KalkanService : AccessibilityService() {
 
     // --- Güvenilir siteler/oyunlar: kalkan hiç karışmaz ---
     /** Ana ekrana uygulama olarak eklenen sitelerde adres çubuğu olmadığı için sayfa adından tanınır. */
-    private val trustedTitles = listOf("world chaos", "geopolitics 3d")
+    private val trustedTitles = listOf("world chaos", "geopolitics 3d", "sifir noktasi")
+    /** Oyunların kendi uygulamaları (APK). */
+    private val trustedPkgs = setOf("com.kaosstudios.sifirnoktasi", "com.kaosstudios.worldchaos")
     private val trustedDomains = setOf("world-chaos-geopolitics.onrender.com")
     private var lastTrusted = false
     private var lastTrustedPkg: String? = null
     private var lastTrustCheck = 0L
 
     private fun isTrustedScreen(pkg: String): Boolean {
+        if (pkg in trustedPkgs) { lastTrusted = true; lastTrustedPkg = pkg; return true }
         if (pkg !in browsers && !pkg.startsWith("org.chromium.webapk")) {
             if (pkg != lastTrustedPkg) lastTrusted = false
             return false

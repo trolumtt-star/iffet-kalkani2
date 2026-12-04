@@ -1,5 +1,5 @@
 {
-  "versionCode": 15,
-  "versionName": "4.3",
-  "notes": "WORLD CHAOS oyunu güvenilir: içerideyken kalkan hiç karışmaz"
+  "versionCode": 16,
+  "versionName": "4.4",
+  "notes": "Sıfır Noktası da güvenilir: oyundayken (site, ana ekran uygulaması ya da APK) kalkan karışmaz"
 }
