@@ -1,5 +1,5 @@
 {
-  "versionCode": 16,
-  "versionName": "4.4",
-  "notes": "Sıfır Noktası da güvenilir: oyundayken (site, ana ekran uygulaması ya da APK) kalkan karışmaz"
+  "versionCode": 17,
+  "versionName": "4.5",
+  "notes": "Acil şifre sadece ayarları açar (kalkan kapanmaz). Tam açma 30 dk. Ses kısma tuşuna 3 kez bas: dürtü alarmı, su bardağı fotoğrafı."
 }

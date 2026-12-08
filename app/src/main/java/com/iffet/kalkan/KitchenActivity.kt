@@ -42,7 +42,7 @@ class KitchenActivity : Activity() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(24), dp(60), dp(24), dp(40))
         }
-        col.addView(text("📷 Mutfak kontrolü", 26f, true).apply { gravity = Gravity.CENTER })
+        col.addView(text(if (Store.alarmMode(this) == "urge") "📷 Su bardağı kontrolü" else "📷 Mutfak kontrolü", 26f, true).apply { gravity = Gravity.CENTER })
         status = text("Kamera açılıyor...", 16f, color = C.GOLD_SOFT).apply { gravity = Gravity.CENTER }
         col.addView(status)
         progress = ProgressBar(this).apply { visibility = android.view.View.GONE }
@@ -64,7 +64,7 @@ class KitchenActivity : Activity() {
 
     private fun openCamera() {
         retry.visibility = android.view.View.GONE
-        status.text = "Mutfağa git ve fotoğraf çek."
+        status.text = if (Store.alarmMode(this) == "urge") "Mutfağa git, su bardağının fotoğrafını çek." else "Mutfağa git ve fotoğraf çek."
         val i = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
         try {
             val values = ContentValues().apply {
@@ -115,15 +115,20 @@ class KitchenActivity : Activity() {
         val out = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.JPEG, 75, out)
         val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-        val prompt = "Bu fotoğraf bir evin MUTFAĞINDA mı çekilmiş? Mutfak işaretleri: tezgah, ocak, fırın, " +
+        val urge = Store.alarmMode(this) == "urge"
+        val prompt = if (urge)
+            "Bu fotoğrafta bir SU BARDAĞI (cam/plastik bardak, içinde su olabilir) var mı? " +
+            "Bardak net görünüyorsa EVET, yoksa HAYIR. Sadece tek kelime: EVET veya HAYIR."
+        else "Bu fotoğraf bir evin MUTFAĞINDA mı çekilmiş? Mutfak işaretleri: tezgah, ocak, fırın, " +
             "buzdolabı, lavabo/eviye, mutfak dolapları, tencere, tabak. Sadece tek kelime: EVET veya HAYIR."
         GeminiChecker.askImage(this, b64, prompt) { ok ->
             progress.visibility = android.view.View.GONE
             when (ok) {
-                true -> done("Aferin! Mutfak onaylandı. Alarm sustu.")
+                true -> done(if (urge) "Helal olsun! Bardak onaylandı. Şimdi o suyu iç." else "Aferin! Mutfak onaylandı. Alarm sustu.")
                 null -> done("Fotoğraf kontrol edilemedi (internet/kota). Alarm kapatıldı.")
                 false -> {
-                    status.text = "Bu mutfak gibi görünmüyor. Mutfağa git ve tezgahı ya da ocağı çek."
+                    status.text = if (urge) "Bardak görünmüyor. Mutfağa git, bir bardağa su doldur ve net çek."
+                        else "Bu mutfak gibi görünmüyor. Mutfağa git ve tezgahı ya da ocağı çek."
                     retry.visibility = android.view.View.VISIBLE
                 }
             }

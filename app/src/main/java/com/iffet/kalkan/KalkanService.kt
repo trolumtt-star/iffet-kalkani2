@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
@@ -230,13 +231,37 @@ class KalkanService : AccessibilityService() {
         if (pkg !in homePkgs) Store.ban(this, pkg, TrustedClock.now(this) + Store.SITE_BAN_MS)
         Store.addSave(this)
         performGlobalAction(GLOBAL_ACTION_HOME)
-        main.postDelayed({ alarm.show() }, 300)
+        main.postDelayed({ alarm.show("caught") }, 300)
     }
 
     /** Mutfak fotoğrafı onaylandı. */
     fun kitchenDone() {
+        val urge = Store.alarmMode(this) == "urge"
         alarm.stop()
-        main.postDelayed({ shield.show("Aferin, mutfağa gittin. Şimdi 2 dakika ayetlerle sakinleş.") }, 1500)
+        if (urge) Store.addUrgeWin(this)
+        main.postDelayed({
+            shield.show(if (urge) "Helal olsun, dürtüne yenilmedin! Suyunu iç, 2 dakika ayetlerle sakinleş."
+                else "Aferin, mutfağa gittin. Şimdi 2 dakika ayetlerle sakinleş.")
+        }, 1500)
+    }
+
+    // --- Ses kısma tuşuna hızlıca 3 kez basınca: dürtü alarmı ---
+    private val volPresses = ArrayDeque<Long>()
+
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            volPresses.addLast(now)
+            while (volPresses.isNotEmpty() && now - volPresses.first() > 1500) volPresses.removeFirst()
+            if (volPresses.size >= 3) {
+                volPresses.clear()
+                if (!alarm.isShowing) {
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                    main.postDelayed({ alarm.show("urge") }, 300)
+                }
+            }
+        }
+        return false // ses tuşu normal çalışmaya devam eder
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -356,7 +381,7 @@ class KalkanService : AccessibilityService() {
             if (screenMentionsUs() && !selfUpdateScreen(pkg)) {
                 performGlobalAction(GLOBAL_ACTION_BACK)
                 performGlobalAction(GLOBAL_ACTION_HOME)
-                toast("Kalkan kilitli. Kapatmak için 48 saat beklemen gerekiyor.")
+                toast("Kalkan kilitli. Kapatmak için uygulamadan 30 dk bekleme başlatman gerekiyor.")
                 return
             }
         }

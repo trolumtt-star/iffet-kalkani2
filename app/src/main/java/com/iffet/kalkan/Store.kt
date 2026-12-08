@@ -4,7 +4,7 @@ import android.content.Context
 
 /** Tüm ayarlar ve zamanlayıcılar. Zamanlar "başlangıç anı" olarak saklanır, yani uygulama kapansa da süre işler. */
 object Store {
-    const val WAIT_MS = 48 * 3_600_000L     // kalkanı gevşetmek için bekleme: 48 saat (dürtü bu kadar dayanmaz)
+    const val WAIT_MS = 30 * 60_000L        // kalkanı tamamen açmak için bekleme: 30 dakika
     const val OPEN_MS = 30 * 60_000L        // bekleme bitince kilidin açık kaldığı süre
     const val TYPE_BAN_MS = 2 * 60_000L     // +18 yazınca uygulama yasağı
     const val SITE_BAN_MS = 5 * 60_000L     // +18 site açınca tarayıcı yasağı
@@ -60,6 +60,12 @@ object Store {
     fun alarmActive(c: Context) = p(c).getBoolean("alarm_active", false)
     fun setAlarmActive(c: Context, on: Boolean) = p(c).edit().putBoolean("alarm_active", on).apply()
 
+    /** "caught" = polis yakaladı (mutfak fotoğrafı), "urge" = ses tuşuyla dürtü alarmı (su bardağı fotoğrafı). */
+    fun alarmMode(c: Context) = p(c).getString("alarm_mode", "caught") ?: "caught"
+    fun setAlarmMode(c: Context, m: String) = p(c).edit().putString("alarm_mode", m).apply()
+    fun urgeWins(c: Context) = p(c).getInt("urge_wins", 0)
+    fun addUrgeWin(c: Context) = p(c).edit().putInt("urge_wins", urgeWins(c) + 1).apply()
+
     // --- Kaç kez korundu ---
     fun saves(c: Context) = p(c).getInt("saves", 0)
     fun addSave(c: Context): Int {
@@ -85,7 +91,7 @@ object Store {
             .apply()
     }
 
-    // --- 48 saatlik kilit ---
+    // --- 30 dakikalık tam kilit ---
     private fun req(c: Context) = p(c).getLong("unlock_req", 0L)
 
     fun requestUnlock(c: Context) {
@@ -109,6 +115,15 @@ object Store {
 
     /** Kurulum bitmediyse her şey açık; bittiyse sadece 48 saat beklemeden (ya da arkadaş şifresinden) sonra açık. */
     fun isUnlocked(c: Context) = !setupDone(c) || openMsLeft(c) > 0
+
+    /**
+     * Acil şifreyle açılan "ayar modu": SADECE uygulama içi ayarlar (kelimeler, siteler, anahtarlar, modeller)
+     * 30 dakika açılır. Erişilebilirlik, silme, ekran polisi ve aile bildirimi KAPATILAMAZ.
+     */
+    fun settingsOpenMsLeft(c: Context): Long =
+        (p(c).getLong("settings_open_until", 0L) - TrustedClock.now(c)).coerceAtLeast(0)
+    fun isSettingsUnlocked(c: Context) = isUnlocked(c) || settingsOpenMsLeft(c) > 0
+    fun closeSettings(c: Context) = p(c).edit().remove("settings_open_until").apply()
 
     // --- Uygulama içi güncelleme: kurulum ekranı 5 dk kilide takılmasın ---
     fun allowSelfUpdate(c: Context) =
@@ -173,8 +188,9 @@ object Store {
     fun tryPartner(c: Context, pw: String): Boolean {
         if (!hasPartner(c) || partnerLockMsLeft(c) > 0) return false
         if (hash(c, pw.trim()) == p(c).getString("partner_hash", null)) {
-            // Bekleme bitmiş gibi: kilit şimdi 30 dk açılır
-            p(c).edit().putLong("unlock_req", TrustedClock.now(c) - WAIT_MS).putInt("partner_fails", 0).apply()
+            // Acil şifre: sadece uygulama içi ayarlar 30 dk açılır (kalkanın kendisi kapatılamaz)
+            p(c).edit().putLong("settings_open_until", TrustedClock.now(c) + 30 * 60_000L)
+                .putInt("partner_fails", 0).apply()
             return true
         }
         val fails = p(c).getInt("partner_fails", 0) + 1

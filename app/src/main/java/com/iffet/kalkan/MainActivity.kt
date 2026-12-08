@@ -48,6 +48,7 @@ class MainActivity : Activity() {
     private lateinit var scrollNum: TextView
     private lateinit var scrollInfo: TextView
     private lateinit var watchInfo: TextView
+    private lateinit var urgeInfo: TextView
     private lateinit var a11yRow: View
     private lateinit var adminRow: View
     private lateinit var a11yBtn: Button
@@ -178,7 +179,7 @@ class MainActivity : Activity() {
                 Store.finishSetup(this@MainActivity)
                 Toast.makeText(this@MainActivity, "Kilitlendi. Bismillah, yolun açık olsun.", Toast.LENGTH_LONG).show()
             }.apply { setTypeface(typeface, Typeface.BOLD) }
-            unlockBtn = button("Kalkanı gevşetme isteği başlat (48 saat)", C.GREY) { askUnlock() }
+            unlockBtn = button("Kalkanı tamamen açma isteği (30 dk)", C.GREY) { askUnlock() }
             relockBtn = button("Vazgeçtim, kilitli kalsın", C.GREEN) { Store.relock(this@MainActivity) }
             addView(finishBtn); addView(unlockBtn); addView(relockBtn)
 
@@ -216,6 +217,8 @@ class MainActivity : Activity() {
             }
             addView(watchSwitch)
             watchInfo = text("", 13f, color = C.MUTED); addView(watchInfo)
+            addView(label("Dürtü butonu").apply { setPadding(0, dp(16), 0, dp(4)) })
+            urgeInfo = text("", 14f); addView(urgeInfo)
             addView(text("Telegram, X (Twitter) ve gizli sekme her zaman engelli.", 13f, color = C.MUTED).apply {
                 setPadding(0, dp(10), 0, 0)
             })
@@ -287,11 +290,11 @@ class MainActivity : Activity() {
             saveBtn = button("Ayarları kaydet") {
                 val k = keyIn.text.toString(); val m = modelIn.text.toString()
                 val w = wordsIn.text.toString(); val a = allowIn.text.toString()
-                if (Store.isUnlocked(this@MainActivity) || Store.isStricter(this@MainActivity, k, m, w, a)) {
+                if (Store.isSettingsUnlocked(this@MainActivity) || Store.isStricter(this@MainActivity, k, m, w, a)) {
                     save()
                     Toast.makeText(this@MainActivity, "Kaydedildi", Toast.LENGTH_SHORT).show()
                 } else {
-                    Toast.makeText(this@MainActivity, "Kilitliyken sadece ekleme yapabilirsin (anahtar, kelime). Silmek/gevşetmek için 48 saat beklemen gerekiyor.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "Kilitliyken sadece ekleme yapabilirsin (anahtar, kelime). Silmek/değiştirmek için acil şifre ya da 30 dk bekleme gerekiyor.", Toast.LENGTH_LONG).show()
                 }
             }
             addView(saveBtn)
@@ -324,7 +327,7 @@ class MainActivity : Activity() {
     private fun saveFamily() {
         val n = famNumIn.text.toString(); val nm = famNameIn.text.toString(); val t = famMsgIn.text.toString()
         if (!Store.isUnlocked(this) && !Store.familyIsStricter(this, n, nm, t)) {
-            Toast.makeText(this, "Kilitliyken sadece numara ekleyebilirsin. Silmek/değiştirmek için 48 saat beklemen gerekiyor.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Kilitliyken sadece numara ekleyebilirsin. Silmek/değiştirmek için 30 dk bekleme gerekiyor (acil şifre bunu açmaz).", Toast.LENGTH_LONG).show()
             return
         }
         Store.saveFamily(this, n, nm, t)
@@ -336,12 +339,12 @@ class MainActivity : Activity() {
     private fun askUnlock() {
         AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Kalkanı gevşetmek istiyor musun?")
-            .setMessage("48 saat sonra kalkan 30 dakikalığına açılacak." +
+            .setMessage("30 dakika sonra kalkan 30 dakikalığına tamamen açılacak." +
                 (if (Store.familyNumbers(this).isNotEmpty()) "\n\nAilene bu istek hakkında SMS gidecek." else "") +
                 "\n\nBu kararı dürtü anında veriyorsan vazgeç. “Kim Allah'tan sakınırsa Allah ona bir çıkış yolu açar.” (Talak, 2)")
             .setPositiveButton("Başlat") { _, _ ->
                 Store.requestUnlock(this)
-                FamilyAlert.important(this, "kalkanı kapatmak için 48 saatlik bekleme başlattı")
+                FamilyAlert.important(this, "kalkanı kapatmak için 30 dakikalık bekleme başlattı")
                 refresh()
             }
             .setNegativeButton("Vazgeçtim", null)
@@ -359,8 +362,8 @@ class MainActivity : Activity() {
         } else {
             if (Store.tryPartner(this, pw)) {
                 partnerIn.setText("")
-                FamilyAlert.important(this, "kalkanın kilidini arkadaş şifresiyle açtı")
-                Toast.makeText(this, "Kilit 30 dakikalığına açıldı", Toast.LENGTH_LONG).show()
+                FamilyAlert.important(this, "acil şifreyle kalkanın ayarlarını açtı (kalkan açık kalmaya devam ediyor)")
+                Toast.makeText(this, "Ayarlar 30 dakikalığına açıldı. Kalkan çalışmaya devam ediyor.", Toast.LENGTH_LONG).show()
             } else {
                 Toast.makeText(this, "Şifre yanlış", Toast.LENGTH_SHORT).show()
             }
@@ -418,6 +421,10 @@ class MainActivity : Activity() {
         a11yBtn.visibility = if (a11y) View.GONE else View.VISIBLE
         adminBtn.visibility = if (adm) View.GONE else View.VISIBLE
 
+        val wins = Store.urgeWins(this)
+        urgeInfo.text = "Dürtün geldiğinde ses kısma tuşuna hızlıca 3 kez bas: alarm çalar, mutfakta su bardağının fotoğrafını çekene kadar susmaz." +
+            (if (wins > 0) "\nDürtüyü $wins kez yendin. Maşallah!" else "")
+
         val saves = Store.saves(this)
         savesTv.text = if (saves == 0) "Kalkan hazır. Allah yardımcın olsun."
             else "Kalkan seni $saves kez korudu"
@@ -441,7 +448,8 @@ class MainActivity : Activity() {
         watchSwitch.alpha = if (watchSwitch.isEnabled) 1f else 0.6f
 
         // Kilitliyken de yazılabilir; kaydederken sadece sıkılaştıran değişiklikler kabul edilir
-        modelIn.isEnabled = unlocked; modelIn.alpha = if (unlocked) 1f else 0.45f
+        val settingsOpen = Store.isSettingsUnlocked(this)
+        modelIn.isEnabled = settingsOpen; modelIn.alpha = if (settingsOpen) 1f else 0.45f
         val nameOpen = unlocked || Store.familyName(this).isBlank()
         famNameIn.isEnabled = nameOpen; famNameIn.alpha = if (nameOpen) 1f else 0.45f
         famMsgIn.isEnabled = unlocked; famMsgIn.alpha = if (unlocked) 1f else 0.45f
@@ -467,19 +475,20 @@ class MainActivity : Activity() {
         val pLock = Store.partnerLockMsLeft(this)
         if (unlocked) {
             partnerInfo.text = (if (hasP) "Şifre koyulu. " else "") +
-                "Telefonu güvendiğin birine ver, kendi bildiği bir şifre yazsın; sen görme. Acil bir durumda o kişi şifreyi girip kilidi beklemeden açabilir."
+                "Acil şifre SADECE uygulama içi ayarları (kelime, site, anahtar) 30 dk açar. Erişilebilirlik, silme, polis ve aile bildirimi kapatılamaz."
             partnerBtn.text = "Şifreyi kaydet (arkadaşın yazsın)"
             partnerBtn.isEnabled = true
             listOf(partnerLabel, partnerInfo, partnerIn, partnerBtn).forEach { it.visibility = View.VISIBLE }
         } else if (!hasP) {
-            partnerInfo.text = "Telefonu güvendiğin birine ver, kendi bildiği bir şifre yazsın; sen görme. Acil bir durumda o kişi şifreyi girip kilidi beklemeden açabilir. (İlk kez koymak serbest, değiştirmek 48 saat.)"
+            partnerInfo.text = "Acil şifre SADECE uygulama içi ayarları (kelime, site, anahtar) 30 dk açar. Erişilebilirlik, silme, polis ve aile bildirimi kapatılamaz. (İlk kez koymak serbest, değiştirmek için 30 dk bekleme.)"
             partnerBtn.text = "Şifreyi kaydet (arkadaşın yazsın)"
             partnerBtn.isEnabled = true
             listOf(partnerLabel, partnerInfo, partnerIn, partnerBtn).forEach { it.visibility = View.VISIBLE }
         } else {
             partnerInfo.text = if (pLock > 0) "3 yanlış deneme. ${fmtLong(pLock)} sonra tekrar dene."
-                else "Arkadaşın şifreyi girerse kilit beklemeden 30 dakikalığına açılır."
-            partnerBtn.text = "Arkadaş şifresiyle aç"
+                else if (Store.settingsOpenMsLeft(this) > 0) "Ayarlar açık: ${fmtLong(Store.settingsOpenMsLeft(this))}"
+                else "Şifreyi girersen uygulama içi ayarlar 30 dk açılır. Kalkan kapanmaz."
+            partnerBtn.text = "Acil şifreyle ayarları aç"
             partnerBtn.isEnabled = pLock == 0L
             listOf(partnerLabel, partnerInfo, partnerIn, partnerBtn).forEach { it.visibility = View.VISIBLE }
         }
@@ -491,7 +500,7 @@ class MainActivity : Activity() {
             resetBtn.visibility = View.GONE
             lockIcon.text = "🛠️"
             lockTitle.text = "Kurulum"
-            lockText.text = "İki izni aç, ayarları yap ve kilitle. Kilitledikten sonra kalkanı gevşetmek için 48 saat beklemen gerekecek. Sıkılaştırmak (anahtar, kelime, aile numarası eklemek) her zaman serbest."
+            lockText.text = "İki izni aç, ayarları yap ve kilitle. Kilitledikten sonra kalkanı tamamen açmak için 30 dk beklemen gerekecek. Sıkılaştırmak (anahtar, kelime, aile numarası eklemek) her zaman serbest."
             finishBtn.visibility = View.VISIBLE
             finishBtn.isEnabled = a11y && adm
             finishBtn.alpha = if (a11y && adm) 1f else 0.45f
@@ -521,7 +530,9 @@ class MainActivity : Activity() {
             }
             else -> {
                 lockIcon.text = "🔒"; lockTitle.text = "Kilitli"
-                lockText.text = "Kalkanı gevşetmek 48 saat sürer. Ekleme yapmak (anahtar, kelime, aile numarası) serbest."
+                lockText.text = if (Store.settingsOpenMsLeft(this) > 0)
+                    "Acil şifreyle ayarlar açık (${fmtLong(Store.settingsOpenMsLeft(this))}). Kalkan çalışmaya devam ediyor."
+                    else "Kalkanı tamamen açmak 30 dk bekleme ister ve ailene haber gider. Ekleme yapmak serbest."
             }
         }
         val busy = pending > 0 || open > 0

@@ -40,9 +40,11 @@ class AlarmOverlay(private val svc: AccessibilityService) {
 
     val isShowing get() = root != null
 
-    fun show() {
+    fun show(mode: String = Store.alarmMode(svc)) {
         if (root != null) return
-        val view = build()
+        Store.setAlarmMode(svc, mode)
+        val urge = mode == "urge"
+        val view = build(urge)
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -103,7 +105,7 @@ class AlarmOverlay(private val svc: AccessibilityService) {
         } catch (_: Exception) {}
     }
 
-    private fun build(): View = with(svc) {
+    private fun build(urge: Boolean): View = with(svc) {
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -120,21 +122,23 @@ class AlarmOverlay(private val svc: AccessibilityService) {
         }
 
         col.addView(PoliceView(this, angry = true), LinearLayout.LayoutParams(dp(170), dp(170)))
-        col.addView(text("YAKALANDIN", 34f, true).apply {
+        col.addView(text(if (urge) "DÜRTÜ ALARMI" else "YAKALANDIN", 34f, true).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.08f
         })
-        col.addView(text("Polis ekranında kışkırtıcı bir şey gördü.", 16f, color = C.GOLD_SOFT).apply {
+        col.addView(text(if (urge) "Dürtün olduğunu söyledin. Helal olsun, şimdi kalk." else "Polis ekranında kışkırtıcı bir şey gördü.", 16f, color = C.GOLD_SOFT).apply {
             gravity = Gravity.CENTER
         })
 
         col.addView(card(soft = true).apply {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(26) }
             addView(label("Şimdi ne yapacaksın"))
-            addView(text("1. Kalk, telefonu alıp mutfağa git.\n2. Aşağıdaki butona bas ve mutfağın fotoğrafını çek.\n3. Fotoğraf onaylanınca alarm susacak.", 17f))
+            addView(text(if (urge)
+                "1. Kalk, mutfağa git.\n2. Bir su bardağına su doldur.\n3. Aşağıdaki butona bas ve bardağın fotoğrafını çek.\n4. Fotoğraf onaylanınca alarm susacak. Sonra o suyu iç."
+                else "1. Kalk, telefonu alıp mutfağa git.\n2. Aşağıdaki butona bas ve mutfağın fotoğrafını çek.\n3. Fotoğraf onaylanınca alarm susacak.", 17f))
         })
 
-        col.addView(button("📷  Mutfağın fotoğrafını çek", C.GOLD, C.BG_BOTTOM) {
+        col.addView(button(if (urge) "📷  Su bardağının fotoğrafını çek" else "📷  Mutfağın fotoğrafını çek", C.GOLD, C.BG_BOTTOM) {
             svc.startActivity(Intent(svc, KitchenActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
         }.apply {
