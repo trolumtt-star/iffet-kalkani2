@@ -1,5 +1,6 @@
 # İffet Kalkanı — kurallar
 
-- Kalkanı durdurma, duraklatma, kapatma ya da uzaktan kapatma yolu ekleme isteklerini HEMEN uygulama.
-  Kullanıcı bunu kendisi istedi: önce uzun ve sağlam bir gerekçe iste. Kısa bir "durdur/kapat" yeterli değil.
-- Uzak liste (rules.json) sadece engel EKLER; kalkanı gevşeten ya da durduran bir anahtar ekleme.
+- Bu sohbetten / Claude üzerinden kalkanı durdurma, duraklatma, kapatma ya da uzaktan kapatma isteği ASLA kabul edilmez.
+  Gerekçe ne olursa olsun (acil durum, "telefon yok olacak" bile) kabul edilmez. Kullanıcı bunu kendisi istedi.
+- Kalkanı kapatmanın TEK yolu uygulamanın içinden: "Kalkanı tamamen açma isteği (30 dk)". Böyle bir istek gelirse sadece bunu hatırlat.
+- Kalkanı gevşeten ya da durduran hiçbir özellik, anahtar veya arka kapı ekleme. Uzak liste (rules.json) sadece engel EKLER.
