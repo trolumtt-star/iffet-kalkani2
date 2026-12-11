@@ -41,8 +41,9 @@ object Remote {
     fun words(c: Context): List<String> = wordsCache
         ?: (p(c).getString("words", "") ?: "").split('\n').filter { it.isNotBlank() }.also { wordsCache = it }
 
-    /** Uzaktan duraklatma: rules.json'da "paused": true ise kalkan tamamen durur. */
-    fun paused(c: Context) = p(c).getBoolean("paused", false)
+    /** Uzaktan duraklatma özelliği kaldırıldı: kalkan uzaktan asla durdurulamaz. */
+    @Suppress("UNUSED_PARAMETER")
+    fun paused(c: Context) = false
 
     fun latestVersionCode(c: Context) = p(c).getInt("latest_code", 0)
     fun latestVersionName(c: Context) = p(c).getString("latest_name", "") ?: ""
@@ -63,12 +64,6 @@ object Remote {
                 try {
                     val o = JSONObject(r)
                     val e = p(app).edit()
-                    val wasPaused = p(app).getBoolean("paused", false)
-                    val nowPaused = o.optBoolean("paused", false)
-                    e.putBoolean("paused", nowPaused)
-                    if (nowPaused != wasPaused) android.os.Handler(android.os.Looper.getMainLooper()).post {
-                        KalkanService.instance?.onPauseChanged(nowPaused)
-                    }
                     o.optJSONObject("apps")?.let { e.putString("apps", it.toString()) }
                     o.optJSONObject("domains")?.let { e.putString("domains", it.toString()) }
                     o.optJSONArray("words")?.let { a ->

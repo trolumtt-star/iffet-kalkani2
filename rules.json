@@ -1,5 +1,5 @@
 {
-  "_aciklama": "İffet Kalkanı uzak engel listesi. Uygulama bunu 10 dk'da bir okur. paused=true ise kalkan duraklatılır.",
+  "_aciklama": "İffet Kalkanı uzak engel listesi. Uygulama bunu 10 dk'da bir okur. Sadece engel EKLER, hiçbir korumayı kaldıramaz.",
   "apps": {
     "com.reddit.frontpage": "Reddit",
     "com.tumblr": "Tumblr",
@@ -19,6 +19,5 @@
     "coomer.su": "Coomer",
     "kemono.su": "Kemono"
   },
-  "words": [],
-  "paused": true
+  "words": []
 }
