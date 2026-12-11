@@ -114,7 +114,7 @@ object Store {
     }
 
     /** Kurulum bitmediyse her şey açık; bittiyse sadece 48 saat beklemeden (ya da arkadaş şifresinden) sonra açık. */
-    fun isUnlocked(c: Context) = !setupDone(c) || openMsLeft(c) > 0
+    fun isUnlocked(c: Context) = !setupDone(c) || openMsLeft(c) > 0 || Remote.paused(c)
 
     /**
      * Acil şifreyle açılan "ayar modu": SADECE uygulama içi ayarlar (kelimeler, siteler, anahtarlar, modeller)

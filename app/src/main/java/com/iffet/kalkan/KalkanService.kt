@@ -249,6 +249,7 @@ class KalkanService : AccessibilityService() {
     private val volPresses = ArrayDeque<Long>()
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (Remote.paused(this)) return false
         if (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             val now = android.os.SystemClock.elapsedRealtime()
             volPresses.addLast(now)
@@ -306,8 +307,21 @@ class KalkanService : AccessibilityService() {
         return false
     }
 
+    /** Uzaktan duraklatıldı / açıldı. */
+    fun onPauseChanged(paused: Boolean) {
+        if (paused) {
+            island.hide(); counter.hide(); shield.hide()
+            if (alarm.isShowing) alarm.stop()
+            FamilyAlert.important(this, "kalkanı uzaktan duraklattı")
+            toast("İffet Kalkanı duraklatıldı.")
+        } else {
+            toast("İffet Kalkanı yeniden açıldı. Allah yardımcın olsun 🤲")
+        }
+    }
+
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         e ?: return
+        if (Remote.paused(this)) { Remote.refresh(this); return } // duraklatıldıysa hiçbir şey yapma
         val pkg = e.packageName?.toString() ?: return
 
         // Ekran polisi ve alarm için: hangi uygulama önde, telefon kullanılıyor mu

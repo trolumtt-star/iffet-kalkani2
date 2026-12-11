@@ -16,7 +16,7 @@ import kotlin.concurrent.thread
 object Remote {
     private const val BASE = "https://raw.githubusercontent.com/trolumtt-star/iffet-kalkani2/main/"
     const val APK_URL = "https://github.com/trolumtt-star/iffet-kalkani2/releases/latest/download/IffetKalkani.apk"
-    private const val EVERY_MS = 3 * 3_600_000L
+    private const val EVERY_MS = 10 * 60_000L // duraklatma anahtarı çabuk işlesin diye 10 dk'da bir
 
     @Volatile private var lastFetch = 0L
 
@@ -41,6 +41,9 @@ object Remote {
     fun words(c: Context): List<String> = wordsCache
         ?: (p(c).getString("words", "") ?: "").split('\n').filter { it.isNotBlank() }.also { wordsCache = it }
 
+    /** Uzaktan duraklatma: rules.json'da "paused": true ise kalkan tamamen durur. */
+    fun paused(c: Context) = p(c).getBoolean("paused", false)
+
     fun latestVersionCode(c: Context) = p(c).getInt("latest_code", 0)
     fun latestVersionName(c: Context) = p(c).getString("latest_name", "") ?: ""
     fun latestNotes(c: Context) = p(c).getString("latest_notes", "") ?: ""
@@ -60,6 +63,12 @@ object Remote {
                 try {
                     val o = JSONObject(r)
                     val e = p(app).edit()
+                    val wasPaused = p(app).getBoolean("paused", false)
+                    val nowPaused = o.optBoolean("paused", false)
+                    e.putBoolean("paused", nowPaused)
+                    if (nowPaused != wasPaused) android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        KalkanService.instance?.onPauseChanged(nowPaused)
+                    }
                     o.optJSONObject("apps")?.let { e.putString("apps", it.toString()) }
                     o.optJSONObject("domains")?.let { e.putString("domains", it.toString()) }
                     o.optJSONArray("words")?.let { a ->

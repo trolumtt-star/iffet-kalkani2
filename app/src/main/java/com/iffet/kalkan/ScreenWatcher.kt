@@ -91,7 +91,7 @@ class ScreenWatcher(
     }
 
     private fun maybeCheck() {
-        if (!supported || busy || !Store.watchEnabled(svc)) return
+        if (!supported || busy || !Store.watchEnabled(svc) || Remote.paused(svc)) return
         val now = SystemClock.elapsedRealtime()
         val pkg = foreground() ?: return
         val interval = intervalFor(pkg) ?: return                       // bu uygulama izlenmiyor

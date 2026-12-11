@@ -538,5 +538,11 @@ class MainActivity : Activity() {
         val busy = pending > 0 || open > 0
         unlockBtn.visibility = if (busy) View.GONE else View.VISIBLE
         relockBtn.visibility = if (busy) View.VISIBLE else View.GONE
+
+        if (Remote.paused(this)) {
+            lockIcon.text = "⏸️"; lockTitle.text = "Duraklatıldı"
+            lockText.text = "Kalkan uzaktan duraklatıldı, şu an hiçbir şeyi engellemiyor. Yeniden açılınca kendiliğinden devreye girer."
+            unlockBtn.visibility = View.GONE; relockBtn.visibility = View.GONE
+        }
     }
 }
