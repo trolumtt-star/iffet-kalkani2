@@ -212,7 +212,7 @@ class KalkanService : AccessibilityService() {
             onCheckEnd = { foregroundPkg?.let { updateCounter(it) } },
             canCheckNow = { pkg ->
                 pkg != packageName && pkg !in homePkgs && pkg !in callPkgs && pkg !in settingsPkgs &&
-                    pkg != "com.android.systemui" && !shield.isShowing && !alarm.isShowing &&
+                    pkg != "com.android.systemui" && !shield.isShowing && !alarm.isShowing && !inCall &&
                     !(lastTrusted && pkg == lastTrustedPkg)
             },
             onCaught = { pkg -> caughtByPolice(pkg) })
@@ -245,12 +245,32 @@ class KalkanService : AccessibilityService() {
         }, 1500)
     }
 
-    // --- Ses kısma tuşuna hızlıca 3 kez basınca: dürtü alarmı ---
+    // --- Arama gelince (telefon ya da WhatsApp) tüm kalkan ekranları çekilir ---
+    private val audioMgr by lazy { getSystemService(android.media.AudioManager::class.java) }
+    @Volatile private var inCall = false
+
+    private val callWatch = object : Runnable {
+        override fun run() {
+            val now = try { audioMgr.mode != android.media.AudioManager.MODE_NORMAL } catch (_: Exception) { false }
+            if (now != inCall) {
+                inCall = now
+                if (shield.isShowing) shield.setHiddenForCall(now)
+                if (alarm.isShowing) alarm.setHidden(now, forCall = true)
+                if (now) { island.hide(); counter.hide() }
+            }
+            main.postDelayed(this, 700)
+        }
+    }
+
+    // --- Ses %0'dayken ses kısma tuşuna hızlıca 3 kez basınca: dürtü alarmı ---
     private val volPresses = ArrayDeque<Long>()
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (Remote.paused(this)) return false
         if (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            // Sadece ses zaten %0'dayken sayılır (müzik dinlerken sesi kısmak alarm çaldırmasın)
+            val vol = try { audioMgr.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) } catch (_: Exception) { 1 }
+            if (vol > 0 || inCall) { volPresses.clear(); return false }
             val now = android.os.SystemClock.elapsedRealtime()
             volPresses.addLast(now)
             while (volPresses.isNotEmpty() && now - volPresses.first() > 1500) volPresses.removeFirst()
@@ -282,6 +302,7 @@ class KalkanService : AccessibilityService() {
         TrustedClock.syncFromNetwork(this)
         instance = this
         watcher.start()
+        main.post(callWatch)
         // Uygulama kapatılıp açıldıysa ve alarm çalıyorduysa geri gelsin
         if (Store.alarmActive(this)) main.postDelayed({ alarm.show() }, 1000)
         toast("İffet Kalkanı aktif. Allah yardımcın olsun 🤲")
@@ -333,7 +354,7 @@ class KalkanService : AccessibilityService() {
                 foregroundPkg = pkg
                 watcher.noteForeground(pkg)
                 updateCounter(pkg)
-                if (alarm.isShowing && !whatsApp.sending) {
+                if (alarm.isShowing && !whatsApp.sending && !inCall) {
                     val call = pkg in callPkgs
                     alarm.setHidden(call || pkg in cameraPkgs || pkg == packageName, forCall = call)
                 }
@@ -581,6 +602,7 @@ class KalkanService : AccessibilityService() {
     override fun onDestroy() {
         instance = null
         watcher.stop()
+        main.removeCallbacks(callWatch)
         island.hide()
         val alarmWasOn = Store.alarmActive(this)
         alarm.stop()

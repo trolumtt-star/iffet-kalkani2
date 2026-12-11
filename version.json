@@ -1,5 +1,5 @@
 {
-  "versionCode": 19,
-  "versionName": "4.7",
-  "notes": "Uzaktan duraklatma kaldırıldı"
+  "versionCode": 20,
+  "versionName": "4.8",
+  "notes": "Arama gelince kalkan ekranları çekilir. Dürtü butonu sadece ses %0 iken çalışır."
 }

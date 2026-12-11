@@ -422,7 +422,7 @@ class MainActivity : Activity() {
         adminBtn.visibility = if (adm) View.GONE else View.VISIBLE
 
         val wins = Store.urgeWins(this)
-        urgeInfo.text = "Dürtün geldiğinde ses kısma tuşuna hızlıca 3 kez bas: alarm çalar, mutfakta su bardağının fotoğrafını çekene kadar susmaz." +
+        urgeInfo.text = "Dürtün geldiğinde sesi tamamen kıs (%0), sonra ses kısma tuşuna hızlıca 3 kez daha bas: alarm çalar, mutfakta su bardağının fotoğrafını çekene kadar susmaz. Ses açıkken kısmak alarm çaldırmaz." +
             (if (wins > 0) "\nDürtüyü $wins kez yendin. Maşallah!" else "")
 
         val saves = Store.saves(this)
