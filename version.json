@@ -1,5 +1,5 @@
 {
-  "versionCode": 24,
-  "versionName": "5.2",
-  "notes": "Tuvalet: sinyal yumuşatma, kararsızsa alarm yok, 1 dk kesintisiz, sadece ekrana dokunuyorsan."
+  "versionCode": 25,
+  "versionName": "5.3",
+  "notes": "Oda tahmini: güçlü sinyaller daha çok sayılır; ekranda her odanın farkı ve karar görünür."
 }

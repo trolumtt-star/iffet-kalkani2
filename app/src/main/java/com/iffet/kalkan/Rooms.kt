@@ -67,11 +67,16 @@ object Rooms {
      */
     fun distance(r: Room, scan: Map<String, Int>, oneSided: Boolean, universe: Set<String> = r.fp.keys): Double {
         if (r.fp.isEmpty() || universe.isEmpty()) return Double.MAX_VALUE
-        return universe.map { b ->
+        // Güçlü sinyaller (hotspot gibi) daha çok sayılır; -85/-90 civarı uzak komşu ağları farkı ezmesin.
+        var sum = 0.0; var wsum = 0.0
+        for (b in universe) {
             val rec = r.fp[b] ?: MISSING
             val cur = scan[b] ?: MISSING
-            if (oneSided) maxOf(0, rec - cur).toDouble() else abs(cur - rec).toDouble()
-        }.average()
+            val diff = if (oneSided) maxOf(0, rec - cur).toDouble() else abs(cur - rec).toDouble()
+            val w = ((maxOf(rec, cur) + 95).coerceIn(1, 50)).toDouble() / 10.0 // -45 dBm -> 5, -90 dBm -> 0.5
+            sum += diff * w; wsum += w
+        }
+        return if (wsum == 0.0) Double.MAX_VALUE else sum / wsum
     }
 
     /** Odalarda kayıtlı bütün ağlar. */
@@ -82,6 +87,12 @@ object Rooms {
         val rooms = all(c)
         val u = universe(rooms)
         return rooms.map { it to distance(it, scan, oneSided = false, universe = u) }.minByOrNull { it.second }
+    }
+
+    /** Ekran için: her odanın farkı (küçükten büyüğe). */
+    fun ranked(c: Context, scan: Map<String, Int>): List<Pair<Room, Double>> {
+        val rooms = all(c); val u = universe(rooms)
+        return rooms.map { it to distance(it, scan, oneSided = false, universe = u) }.sortedBy { it.second }
     }
 
     /** Tuvalet, ikinci en benzer odadan en az bu kadar (dB) daha benzer olmalı; yoksa kararsız = tuvalet değil. */

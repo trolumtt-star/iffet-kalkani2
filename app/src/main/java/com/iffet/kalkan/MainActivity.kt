@@ -616,11 +616,18 @@ class MainActivity : Activity() {
             !ToiletWatcher.hasLocationPermission(this) -> "⚠️ Konum izni yok. \"Oda ekle\"ye basıp izin ver."
             else -> {
                 val scan = ToiletWatcher.scanMap(this) // anlık (alarm kararı yumuşatılmış sinyalle verilir)
-                val near = Rooms.nearest(this, scan)
+                val ranked = Rooms.ranked(this, scan)
                 val inT = Rooms.inToilet(this, scan)
+                val best = ranked.firstOrNull()
+                val decision = when {
+                    inT -> "TUVALET (1 dk sürerse alarm)"
+                    best?.first?.toilet == true -> "kararsız, fark az (alarm yok)"
+                    else -> "${best?.first?.name ?: "?"} (alarm yok)"
+                }
                 if (scan.isEmpty()) "Şu an hiç ağ görünmüyor (Wi-Fi/konum açık mı?)"
-                else "Tahmini yer: ${near?.first?.name ?: "?"} (fark ${near?.second?.let { "%.0f".format(it) } ?: "-"} dBm)" +
-                    (if (inT) " → TUVALET" else "")
+                else "Benzerlik (küçük = daha benzer):\n" +
+                    ranked.joinToString("  ·  ") { "${it.first.name} ${"%.0f".format(it.second)} dB" } +
+                    "\nKarar: $decision"
             }
         }
 
