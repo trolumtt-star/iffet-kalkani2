@@ -27,12 +27,15 @@ import android.widget.LinearLayout
 class AlarmOverlay(
     private val svc: AccessibilityService,
     /** "seat" modunda 60 sn içinde fotoğraf çekilmezse çağrılır (telefon 10 dk kilitlenir). */
-    private val onSeatTimeout: () -> Unit = {}
+    private val onSeatTimeout: () -> Unit = {},
+    /** Dürtü/tuvalet alarmı 30 sn içinde çözülmedi: aileye mesaj. */
+    private val onLate: (String) -> Unit = {}
 ) {
 
     companion object {
         private const val MAX_MS = 15 * 60_000L
         const val SEAT_MS = 60_000L
+        const val LATE_MS = 30_000L
     }
 
     private val wm = svc.getSystemService(WindowManager::class.java)
@@ -64,6 +67,11 @@ class AlarmOverlay(
         startSound()
         h.postDelayed(safetyStop, MAX_MS)
         if (mode == "seat") { seatDeadline = android.os.SystemClock.elapsedRealtime() + SEAT_MS; h.post(seatTick) }
+        if (mode == "urge" || mode == "seat" || mode == "toilet") {
+            if (mode != "toilet") Store.setAlarmLate(svc, false) // "toilet", "seat"in devamı: gecikme bilgisi korunur
+            currentMode = mode
+            h.postDelayed(lateCheck, LATE_MS)
+        }
     }
 
     /** Kamera veya telefon görüşmesi için geçici olarak gizle (alarm çalmaya devam eder, aramada susar). */
@@ -75,6 +83,7 @@ class AlarmOverlay(
     fun stop() {
         h.removeCallbacks(safetyStop)
         h.removeCallbacks(seatTick)
+        h.removeCallbacks(lateCheck)
         bgAnim?.cancel(); bgAnim = null
         try { player?.stop(); player?.release() } catch (_: Exception) {}
         player = null
@@ -88,6 +97,15 @@ class AlarmOverlay(
     }
 
     private val safetyStop = Runnable { stop() }
+
+    // --- 30 sn kuralı ---
+    private var currentMode = ""
+    private val lateCheck = Runnable {
+        if (root != null) {
+            Store.setAlarmLate(svc, true)
+            onLate(currentMode)
+        }
+    }
 
     // --- "Oturduğun yeri çek" geri sayımı ---
     private var seatDeadline = 0L

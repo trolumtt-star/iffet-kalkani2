@@ -200,7 +200,23 @@ class KalkanService : AccessibilityService() {
     }
 
     private val shield by lazy { ShieldOverlay(this) }
-    private val alarm by lazy { AlarmOverlay(this) { seatTimeout() } }
+    private val alarm by lazy {
+        AlarmOverlay(this, onSeatTimeout = { seatTimeout() }, onLate = { mode ->
+            FamilyAlert.important(this, when (mode) {
+                "urge" -> "dürtü alarmını 30 saniye içinde kapatmadı (su bardağının fotoğrafını çekmedi)"
+                "seat" -> "tuvalette 30 saniye içinde oturduğu yerin fotoğrafını çekmedi"
+                else -> "30 saniye içinde tuvaletten çıkıp mutfağın fotoğrafını çekmedi"
+            })
+        })
+    }
+
+    /** Geç kalınan alarm sonunda çözüldüyse: "tamamladı" mesajı. */
+    private fun reportResolved() {
+        if (Store.alarmLate(this)) {
+            FamilyAlert.important(this, "geç de olsa kontrolü tamamladı ✓")
+            Store.setAlarmLate(this, false)
+        }
+    }
 
     /** Tuvalet kontrolü: hotspot'a 1 dk yakın kalınca "oturduğun yeri çek" alarmı. */
     @Volatile private var lastTouch = 0L
@@ -217,6 +233,8 @@ class KalkanService : AccessibilityService() {
     /** 60 sn içinde oturduğu yerin fotoğrafını çekmedi: telefon 10 dk kilit. */
     private fun seatTimeout() {
         alarm.stop()
+        Store.setAlarmLate(this, false)
+        FamilyAlert.important(this, "tuvalette oturduğu yerin fotoğrafını hiç çekmedi, telefonu 10 dakika kilitlendi")
         toilet.reset()
         Store.setToiletQuiet(this, 20 * 60_000L)
         shield.show("Fotoğraf çekmedin. Telefon 10 dakika kilitli.", 10 * 60_000L)
@@ -230,6 +248,7 @@ class KalkanService : AccessibilityService() {
             main.postDelayed({ alarm.show("toilet") }, 800) // mutfağa git, mutfak fotoğrafı
         } else {
             Store.setToiletQuiet(this, 20 * 60_000L)
+            reportResolved()
         }
     }
     private val island by lazy { PoliceIsland(this) }
@@ -270,6 +289,7 @@ class KalkanService : AccessibilityService() {
         val urge = Store.alarmMode(this) == "urge"
         if (Store.alarmMode(this) == "toilet") { Store.setToiletQuiet(this, 20 * 60_000L); toilet.reset() }
         alarm.stop()
+        reportResolved()
         if (urge) Store.addUrgeWin(this)
         main.postDelayed({
             shield.show(if (urge) "Helal olsun, dürtüne yenilmedin! Suyunu iç, 2 dakika ayetlerle sakinleş."

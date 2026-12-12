@@ -75,6 +75,10 @@ object Store {
     /** "caught" = polis yakaladı (mutfak fotoğrafı), "urge" = ses tuşuyla dürtü alarmı (su bardağı fotoğrafı). */
     fun alarmMode(c: Context) = p(c).getString("alarm_mode", "caught") ?: "caught"
     fun setAlarmMode(c: Context, m: String) = p(c).edit().putString("alarm_mode", m).apply()
+    /** Alarm 30 sn içinde çözülmedi ve aileye mesaj gitti mi (çözülünce "tamamladı" mesajı için). */
+    fun alarmLate(c: Context) = p(c).getBoolean("alarm_late", false)
+    fun setAlarmLate(c: Context, on: Boolean) = p(c).edit().putBoolean("alarm_late", on).apply()
+
     fun urgeWins(c: Context) = p(c).getInt("urge_wins", 0)
     fun addUrgeWin(c: Context) = p(c).edit().putInt("urge_wins", urgeWins(c) + 1).apply()
 

@@ -133,7 +133,11 @@ class KitchenActivity : Activity() {
             progress.visibility = android.view.View.GONE
             when (ok) {
                 true -> done(if (urge) "Helal olsun! Bardak onaylandı. Şimdi o suyu iç." else "Aferin! Mutfak onaylandı. Alarm sustu.")
-                null -> done("Fotoğraf kontrol edilemedi (internet/kota). Alarm kapatıldı.")
+                null -> {
+                    // Kontrol edilemezse serbest bırakma: internet açılıp tekrar denensin
+                    status.text = "Fotoğraf kontrol edilemedi (internet yok ya da kota dolu). İnterneti aç ve tekrar çek. Alarm susmayacak."
+                    retry.visibility = android.view.View.VISIBLE
+                }
                 false -> {
                     status.text = if (urge) "Bardak görünmüyor. Mutfağa git, bir bardağa su doldur ve net çek."
                         else "Bu mutfak gibi görünmüyor. Mutfağa git ve tezgahı ya da ocağı çek."
@@ -180,11 +184,18 @@ class KitchenActivity : Activity() {
             "banyo fayansı, duş, küvet, havlu askısı, tuvalet kağıdı. Sadece tek kelime: EVET veya HAYIR."
         GeminiChecker.askImage(this, b64, prompt) { ok ->
             progress.visibility = android.view.View.GONE
+            if (ok == null) {
+                // Kontrol edilemezse serbest bırakma; süre işlemeye devam eder
+                progress.visibility = android.view.View.GONE
+                status.text = "Fotoğraf kontrol edilemedi (internet yok ya da kota dolu). İnterneti aç ve tekrar çek. Süre işliyor!"
+                retry.visibility = android.view.View.VISIBLE
+                return@askImage
+            }
             if (ok == true) {
                 status.text = "Tuvaletsin. Hemen kalk, mutfağa git!"
                 KalkanService.instance?.seatResult(inToilet = true)
             } else {
-                status.text = if (ok == null) "Fotoğraf kontrol edilemedi. Alarm kapatıldı." else "Tamam, tuvalette değilsin. Alarm sustu."
+                status.text = "Tamam, tuvalette değilsin. Alarm sustu."
                 KalkanService.instance?.seatResult(inToilet = false) ?: Store.setAlarmActive(this, false)
             }
             status.postDelayed({ finish() }, 1500)
