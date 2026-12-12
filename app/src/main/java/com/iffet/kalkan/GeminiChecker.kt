@@ -28,9 +28,9 @@ object GeminiChecker {
 
     /** Ayarlar ekranında gösterilen son durum. */
     @Volatile var lastStatus: String = "Henüz soru sorulmadı."
+        private set
     /** Son ham cevap (ekranda "neden kabul etmedi" göstermek için). */
     @Volatile var lastAnswer: String = ""
-        private set
 
     // ---------------- Site kontrolü ----------------
 
