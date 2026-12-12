@@ -28,6 +28,8 @@ object GeminiChecker {
 
     /** Ayarlar ekranında gösterilen son durum. */
     @Volatile var lastStatus: String = "Henüz soru sorulmadı."
+    /** Son ham cevap (ekranda "neden kabul etmedi" göstermek için). */
+    @Volatile var lastAnswer: String = ""
         private set
 
     // ---------------- Site kontrolü ----------------
@@ -74,7 +76,15 @@ object GeminiChecker {
 
     /** Anahtar ve modelleri sırayla dener. Bu fonksiyon beklemeli çalışır, ana iş parçacığında çağırma. */
     private fun askYesNo(app: Context, parts: JSONArray): Boolean? =
-        askRaw(app, parts)?.uppercase(Locale("tr", "TR"))?.startsWith("EVET")
+        askRaw(app, parts)?.let { isYes(it) }
+
+    /** "EVET", "**EVET**", "Evet.", "Evet, mutfak" -> true. "HAYIR" -> false. */
+    fun isYes(raw: String): Boolean {
+        val t = raw.uppercase(Locale("tr", "TR")).replace(Regex("[^A-ZÇĞİÖŞÜ ]"), " ").trim()
+        if (t.startsWith("EVET") || t.startsWith("YES")) return true
+        if (t.startsWith("HAYIR") || t.startsWith("NO")) return false
+        return (t.contains("EVET") || t.contains("YES")) && !t.contains("HAYIR")
+    }
 
     /**
      * Birden fazla resimle serbest soru (oda tanıma). Cevap metni ana iş parçacığında verilir, alınamazsa null.
@@ -101,6 +111,7 @@ object GeminiChecker {
             when (val r = call(key, model, parts)) {
                 is Result.Answer -> {
                     lastStatus = "✅ Çalışıyor: $model (anahtar …${key.takeLast(4)})"
+                    lastAnswer = r.text
                     return r.text
                 }
                 Result.Quota -> skipUntil[combo] = SystemClock.elapsedRealtime() + SKIP_QUOTA_MS

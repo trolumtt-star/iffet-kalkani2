@@ -104,43 +104,62 @@ class KitchenActivity : Activity() {
             retry.visibility = android.view.View.VISIBLE
             return
         }
-        val bmp = loadPhoto() ?: (data?.extras?.get("data") as? Bitmap)
-        deletePhoto()
-        if (bmp == null) {
-            status.text = "Fotoğraf okunamadı, tekrar dene."
-            retry.visibility = android.view.View.VISIBLE
-            return
+        // Fotoğrafı okuma/küçültme arka planda: telefon donmasın
+        status.text = "Fotoğraf hazırlanıyor..."
+        progress.visibility = android.view.View.VISIBLE
+        val thumb = data?.extras?.let { @Suppress("DEPRECATION") it.get("data") as? Bitmap }
+        kotlin.concurrent.thread {
+            val bmp = loadPhoto() ?: thumb
+            deletePhoto()
+            val b64 = bmp?.let {
+                val out = ByteArrayOutputStream()
+                it.compress(Bitmap.CompressFormat.JPEG, 75, out)
+                Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            }
+            runOnUiThread {
+                if (bmp == null || b64 == null) {
+                    progress.visibility = android.view.View.GONE
+                    status.text = "Fotoğraf okunamadı, tekrar dene."
+                    retry.visibility = android.view.View.VISIBLE
+                } else {
+                    preview.setImageBitmap(bmp)
+                    verify(b64)
+                }
+            }
         }
-        preview.setImageBitmap(bmp)
-        verify(bmp)
     }
 
-    private fun verify(bmp: Bitmap) {
+    /** Reddedilince Gemini'nin ne dediği görünsün. */
+    private fun why(): String = GeminiChecker.lastAnswer.takeIf { it.isNotBlank() }
+        ?.let { "\n(Polisin cevabı: ${it.take(60)})" } ?: ""
+
+    private fun verify(b64: String) {
         status.text = "Polis fotoğrafı kontrol ediyor..."
         progress.visibility = android.view.View.VISIBLE
-        val out = ByteArrayOutputStream()
-        bmp.compress(Bitmap.CompressFormat.JPEG, 75, out)
-        val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        GeminiChecker.lastAnswer = ""
         val mode = Store.alarmMode(this)
         val urge = mode == "urge"
         if (mode == "seat") { verifySeat(b64); return }
         val prompt = if (urge)
-            "Bu fotoğrafta bir SU BARDAĞI (cam/plastik bardak, içinde su olabilir) var mı? " +
-            "Bardak net görünüyorsa EVET, yoksa HAYIR. Sadece tek kelime: EVET veya HAYIR."
-        else "Bu fotoğraf bir evin MUTFAĞINDA mı çekilmiş? Mutfak işaretleri: tezgah, ocak, fırın, " +
-            "buzdolabı, lavabo/eviye, mutfak dolapları, tencere, tabak. Sadece tek kelime: EVET veya HAYIR."
+            "Bu fotoğrafta bir içecek kabı var mı? Su bardağı, cam/plastik bardak, kupa, fincan, çay bardağı " +
+            "hepsi sayılır (boş ya da dolu, elde ya da masada). Varsa EVET, hiç yoksa HAYIR. " +
+            "Sadece tek kelime: EVET veya HAYIR."
+        else "Bu fotoğraf bir evin MUTFAĞINDA mı çekilmiş? Mutfağın herhangi bir köşesi yeter: tezgah, ocak, " +
+            "fırın, buzdolabı, lavabo/eviye, mutfak dolapları, çaydanlık, tencere, tabak, mutfak masası. " +
+            "Mutfağa benziyorsa EVET, açıkça başka bir yerse (yatak odası, banyo, salon) HAYIR. " +
+            "Sadece tek kelime: EVET veya HAYIR."
         GeminiChecker.askImage(this, b64, prompt) { ok ->
             progress.visibility = android.view.View.GONE
             when (ok) {
                 true -> done(if (urge) "Helal olsun! Bardak onaylandı. Şimdi o suyu iç." else "Aferin! Mutfak onaylandı. Alarm sustu.")
                 null -> {
                     // Kontrol edilemezse serbest bırakma: internet açılıp tekrar denensin
-                    status.text = "Fotoğraf kontrol edilemedi (internet yok ya da kota dolu). İnterneti aç ve tekrar çek. Alarm susmayacak."
+                    status.text = "Fotoğraf kontrol edilemedi: ${GeminiChecker.lastStatus}\nİnterneti aç ve tekrar çek. Alarm susmayacak."
                     retry.visibility = android.view.View.VISIBLE
                 }
                 false -> {
-                    status.text = if (urge) "Bardak görünmüyor. Mutfağa git, bir bardağa su doldur ve net çek."
-                        else "Bu mutfak gibi görünmüyor. Mutfağa git ve tezgahı ya da ocağı çek."
+                    status.text = (if (urge) "Bardak görünmüyor. Bardağı yakından, net ve aydınlıkta çek."
+                        else "Bu mutfak gibi görünmüyor. Tezgahı, ocağı ya da buzdolabını içine alacak şekilde çek.") + why()
                     retry.visibility = android.view.View.VISIBLE
                 }
             }
@@ -187,7 +206,7 @@ class KitchenActivity : Activity() {
             if (ok == null) {
                 // Kontrol edilemezse serbest bırakma; süre işlemeye devam eder
                 progress.visibility = android.view.View.GONE
-                status.text = "Fotoğraf kontrol edilemedi (internet yok ya da kota dolu). İnterneti aç ve tekrar çek. Süre işliyor!"
+                status.text = "Fotoğraf kontrol edilemedi (internet yok ya da kota dolu). İnterneti aç ve tekrar çek. Süre işliyor!\n${GeminiChecker.lastStatus}"
                 retry.visibility = android.view.View.VISIBLE
                 return@askImage
             }
@@ -216,7 +235,7 @@ class KitchenActivity : Activity() {
             contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
             if (bounds.outWidth <= 0) return null
             var sample = 1
-            while (bounds.outWidth / sample > 1600) sample *= 2
+            while (bounds.outWidth / sample > 1100) sample *= 2
             contentResolver.openInputStream(uri)?.use {
                 BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
             }

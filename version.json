@@ -1,5 +1,5 @@
 {
-  "versionCode": 27,
-  "versionName": "5.5",
-  "notes": "Kontrol edilemezse alarm susmaz. Dürtü/tuvalet alarmı 30 sn içinde çözülmezse aileye mesaj, sonra tamamlanınca ikinci mesaj."
+  "versionCode": 28,
+  "versionName": "5.6",
+  "notes": "Fotoğraf kontrolü düzeltildi: cevap okuma, süre sıfırlanmaz, donma giderildi, red nedeni görünür."
 }

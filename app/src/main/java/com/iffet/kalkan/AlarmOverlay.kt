@@ -66,7 +66,7 @@ class AlarmOverlay(
         Store.setAlarmActive(svc, true)
         startSound()
         h.postDelayed(safetyStop, MAX_MS)
-        if (mode == "seat") { seatDeadline = android.os.SystemClock.elapsedRealtime() + SEAT_MS; h.post(seatTick) }
+        if (mode == "seat") { seatDeadline = android.os.SystemClock.elapsedRealtime() + SEAT_MS; seatExtended = false; h.post(seatTick) }
         if (mode == "urge" || mode == "seat" || mode == "toilet") {
             if (mode != "toilet") Store.setAlarmLate(svc, false) // "toilet", "seat"in devamı: gecikme bilgisi korunur
             currentMode = mode
@@ -109,6 +109,7 @@ class AlarmOverlay(
 
     // --- "Oturduğun yeri çek" geri sayımı ---
     private var seatDeadline = 0L
+    private var seatExtended = false
     private var countdownTv: android.widget.TextView? = null
     private val seatTick = object : Runnable {
         override fun run() {
@@ -199,7 +200,8 @@ class AlarmOverlay(
 
         col.addView(button(btn, C.GOLD, C.BG_BOTTOM) {
             // Kamera açılınca 90 sn daha süre (fotoğraf çekiliyor)
-            if (mode == "seat") seatDeadline = android.os.SystemClock.elapsedRealtime() + 90_000L
+            // Sadece İLK basışta bir kereliğine +30 sn; sonraki denemeler süreyi sıfırlamaz
+            if (mode == "seat" && !seatExtended) { seatExtended = true; seatDeadline += 30_000L }
             svc.startActivity(Intent(svc, KitchenActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
         }.apply {
