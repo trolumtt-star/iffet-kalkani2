@@ -145,6 +145,37 @@ class KitchenActivity : Activity() {
 
     /** Oturduğu yer tuvalet/banyo mu? EVET -> mutfağa gönder. HAYIR ya da kontrol edilemedi -> serbest. */
     private fun verifySeat(b64: String) {
+        // Odaların fotoğrafları varsa: "bu hangi oda?" diye karşılaştır (daha kesin)
+        val rooms = Rooms.all(this).filter { it.photo != null }
+        if (rooms.size >= 2 && rooms.any { it.toilet }) {
+            val list = rooms.mapIndexed { i, r -> "${i + 1}) ${r.name}" }.joinToString("\n")
+            val q = "İLK fotoğraf şu an çekildi. Sonraki fotoğraflar evdeki odalardır, sırasıyla:\n$list\n" +
+                "İlk fotoğraf bu odalardan hangisinde çekilmiş? Duvar, fayans, eşya ve renklere bak. " +
+                "Sadece oda numarasını yaz (ör. 2). Hiçbirine benzemiyorsa 0 yaz."
+            GeminiChecker.askImagesText(this, q, listOf(b64) + rooms.map { it.photo!! }) { ans ->
+                val n = ans?.let { Regex("\\d+").find(it)?.value?.toIntOrNull() }
+                if (n == null) { verifySeatGeneric(b64); return@askImagesText }
+                val room = rooms.getOrNull(n - 1)
+                seatDecision(room?.toilet == true, if (room != null) room.name else null)
+            }
+            return
+        }
+        verifySeatGeneric(b64)
+    }
+
+    private fun seatDecision(inToilet: Boolean, roomName: String?) {
+        progress.visibility = android.view.View.GONE
+        if (inToilet) {
+            status.text = "Tuvaletsin. Hemen kalk, mutfağa git!"
+            KalkanService.instance?.seatResult(inToilet = true)
+        } else {
+            status.text = (roomName?.let { "$it görünüyor. " } ?: "") + "Tamam, tuvalette değilsin. Alarm sustu."
+            KalkanService.instance?.seatResult(inToilet = false) ?: Store.setAlarmActive(this, false)
+        }
+        status.postDelayed({ finish() }, 1500)
+    }
+
+    private fun verifySeatGeneric(b64: String) {
         val prompt = "Bu fotoğraf bir BANYO ya da TUVALET içinde mi çekilmiş? İşaretler: klozet, lavabo, " +
             "banyo fayansı, duş, küvet, havlu askısı, tuvalet kağıdı. Sadece tek kelime: EVET veya HAYIR."
         GeminiChecker.askImage(this, b64, prompt) { ok ->

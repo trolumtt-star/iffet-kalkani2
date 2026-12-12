@@ -49,10 +49,10 @@ class ToiletWatcher(private val ctx: Context, private val onNearTooLong: () -> U
             return visibleNetworks(c).firstOrNull { it.first == bssid }?.third
         }
 
-        fun isNear(c: Context): Boolean {
-            val rssi = currentRssi(c) ?: return false
-            return rssi >= Store.toiletRssi(c) - MARGIN_DBM
-        }
+        /** Şu anki tarama: bssid -> sinyal. */
+        fun scanMap(c: Context): Map<String, Int> = visibleNetworks(c).associate { it.first to it.third }
+
+        fun isNear(c: Context): Boolean = Rooms.inToilet(c, scanMap(c))
     }
 
     private val h = Handler(Looper.getMainLooper())
@@ -75,7 +75,7 @@ class ToiletWatcher(private val ctx: Context, private val onNearTooLong: () -> U
     }
 
     private fun tick() {
-        if (!Store.toiletEnabled(ctx) || Store.toiletBssid(ctx) == null || !hasLocationPermission(ctx)) { reset(); return }
+        if (!Store.toiletEnabled(ctx) || Rooms.all(ctx).none { it.toilet } || !hasLocationPermission(ctx)) { reset(); return }
         requestScan(ctx) // Android bazen kısıtlar; o zaman sistemin son taraması kullanılır
         val now = SystemClock.elapsedRealtime()
         if (isNear(ctx)) {

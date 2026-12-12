@@ -1,5 +1,5 @@
 {
-  "versionCode": 21,
-  "versionName": "4.9",
-  "notes": "Tuvalet kontrolü: hotspot ile 1 dk yakınlıkta alarm, oturduğun yerin fotoğrafı."
+  "versionCode": 22,
+  "versionName": "5.0",
+  "notes": "Odalar: her odanın sinyal izi ve fotoğrafı. Tuvalet tahmini ve fotoğraf kontrolü daha kesin."
 }

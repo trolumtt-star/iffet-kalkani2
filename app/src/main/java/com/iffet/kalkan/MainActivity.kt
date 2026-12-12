@@ -51,6 +51,10 @@ class MainActivity : Activity() {
     private lateinit var urgeInfo: TextView
     private lateinit var toiletSwitch: Switch
     private lateinit var toiletInfo: TextView
+    private lateinit var roomsBox: LinearLayout
+    private var roomsShown = ""
+    private var pendingRoom: Room? = null
+    private var roomPhotoUri: android.net.Uri? = null
     private lateinit var a11yRow: View
     private lateinit var adminRow: View
     private lateinit var a11yBtn: Button
@@ -228,8 +232,8 @@ class MainActivity : Activity() {
 
         // --- Tuvalet kontrolü ---
         col.addView(card().apply {
-            addView(label("Tuvalet kontrolü"))
-            addView(text("Tuvalete yakın SABİT duran bir telefonun hotspot'unu aç (bağlanmana gerek yok). Tuvalette \"Burası tuvalet\"e bas ve o ağı seç. Telefonu kullanırken 1 dakika o bölgede kalırsan alarm çalar: oturduğun yeri çekersin. Tuvaletse mutfağa gönderir; 60 sn içinde çekmezsen telefon 10 dakika kilitlenir.", 13f, color = C.MUTED))
+            addView(label("Tuvalet kontrolü ve odalar"))
+            addView(text("Tuvalete yakın SABİT duran bir telefonun hotspot'unu aç (bağlanmana gerek yok). Her odanın İÇİNDEyken \"Oda ekle\"ye bas: adını yaz, ağları seç, odanın fotoğrafını çek. Telefonu kullanırken 1 dakika tuvalette kalırsan alarm çalar: oturduğun yeri çekersin, odaların fotoğraflarıyla karşılaştırılır. Tuvaletse mutfağa gönderir; 60 sn içinde çekmezsen telefon 10 dakika kilitlenir.", 13f, color = C.MUTED))
             toiletSwitch = Switch(this@MainActivity).apply {
                 text = "Tuvalet kontrolü"
                 textSize = 15f; setTextColor(C.TEXT); setPadding(0, dp(10), 0, dp(4))
@@ -238,7 +242,9 @@ class MainActivity : Activity() {
             }
             addView(toiletSwitch)
             toiletInfo = text("", 14f, color = C.GOLD_SOFT); addView(toiletInfo)
-            addView(button("🚽  Burası tuvalet (hotspot'u seç)", C.GREY) { calibrateToilet() })
+            roomsBox = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+            addView(roomsBox)
+            addView(button("➕  Oda ekle (odanın içindeyken bas)", C.GREY) { addRoomStart() })
         })
 
         // --- Aile bildirimi ---
@@ -337,9 +343,12 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun calibrateToilet() {
-        if (Store.toiletBssid(this) != null && !Store.isSettingsUnlocked(this)) {
-            Toast.makeText(this, "Tuvalet zaten ayarlı. Değiştirmek için acil şifre ya da 30 dk bekleme gerekiyor.", Toast.LENGTH_LONG).show()
+    private fun canEditRooms() = Rooms.all(this).isEmpty() || Store.isSettingsUnlocked(this)
+
+    /** 1) İsim ve "tuvalet mi" sor. */
+    private fun addRoomStart() {
+        if (!canEditRooms()) {
+            Toast.makeText(this, "Oda eklemek/silmek için acil şifre ya da 30 dk bekleme gerekiyor.", Toast.LENGTH_LONG).show()
             return
         }
         if (!ToiletWatcher.hasLocationPermission(this)) {
@@ -348,26 +357,131 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Wi-Fi ağlarını görmek için konum izni gerekiyor. İzin verip tekrar bas.", Toast.LENGTH_LONG).show()
             return
         }
+        ToiletWatcher.requestScan(this) // isim yazılırken tarama başlasın
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        val nameIn = EditText(this).apply { hint = "Odanın adı (ör. Salon)"; setTextColor(C.TEXT); setHintTextColor(0x88FFFFFF.toInt()) }
+        val toiletCb = android.widget.CheckBox(this).apply { text = "Bu oda tuvalet/banyo"; setTextColor(C.TEXT) }
+        box.addView(nameIn); box.addView(toiletCb)
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Oda ekle")
+            .setView(box)
+            .setPositiveButton("Devam") { _, _ ->
+                val name = nameIn.text.toString().trim().ifEmpty { if (toiletCb.isChecked) "Tuvalet" else "Oda" }
+                addRoomPickNetworks(name, toiletCb.isChecked)
+            }
+            .setNegativeButton("Vazgeç", null)
+            .show()
+    }
+
+    /** 2) Bu odada görünen ağları seç (hotspot'u mutlaka işaretle). */
+    private fun addRoomPickNetworks(name: String, toilet: Boolean) {
         Toast.makeText(this, "Ağlar taranıyor...", Toast.LENGTH_SHORT).show()
-        ToiletWatcher.requestScan(this)
         h.postDelayed({
-            val nets = ToiletWatcher.visibleNetworks(this).distinctBy { it.first }.take(15)
+            val nets = ToiletWatcher.visibleNetworks(this).distinctBy { it.first }.take(20)
             if (nets.isEmpty()) {
-                Toast.makeText(this, "Hiç ağ görünmüyor. Wi-Fi'ı (bağlanmadan) ve konumu aç, hotspot'un açık olduğundan emin ol.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Hiç ağ görünmüyor. Wi-Fi'ı (bağlanmadan) ve konumu aç, hotspot açık mı bak.", Toast.LENGTH_LONG).show()
                 return@postDelayed
             }
+            val checked = BooleanArray(nets.size) { true }
             AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Tuvaletteki hotspot hangisi?")
-                .setItems(nets.map { "${it.second}   (${it.third} dBm)" }.toTypedArray()) { _, i ->
-                    val n = nets[i]
-                    Store.setToilet(this, n.first, n.second, n.third)
-                    askBackgroundLocation()
-                    Toast.makeText(this, "Tuvalet kaydedildi: ${n.second}", Toast.LENGTH_LONG).show()
-                    refresh()
+                .setTitle("$name: hangi ağlar kullanılsın?")
+                .setMultiChoiceItems(nets.map { "${it.second}   (${it.third} dBm)" }.toTypedArray(), checked) { _, i, on -> checked[i] = on }
+                .setPositiveButton("Fotoğrafı çek") { _, _ ->
+                    val fp = nets.filterIndexed { i, _ -> checked[i] }.associate { it.first to it.third }
+                    if (fp.isEmpty()) { Toast.makeText(this, "En az bir ağ seçmelisin (hotspot).", Toast.LENGTH_LONG).show(); return@setPositiveButton }
+                    pendingRoom = Room(java.util.UUID.randomUUID().toString(), name, toilet, fp, null)
+                    takeRoomPhoto()
                 }
                 .setNegativeButton("Vazgeç", null)
                 .show()
         }, 3000)
+    }
+
+    /** 3) Odanın fotoğrafı. */
+    private fun takeRoomPhoto() {
+        val i = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+        try {
+            roomPhotoUri = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "kalkan_oda_${System.nanoTime()}.jpg")
+                    put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                })
+            roomPhotoUri?.let { i.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, it)
+                i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            @Suppress("DEPRECATION")
+            startActivityForResult(i, 31)
+        } catch (_: Exception) { finishRoom(null) }
+    }
+
+    @Deprecated("Activity sonucu")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 31) return
+        var b64: String? = null
+        val uri = roomPhotoUri
+        if (resultCode == RESULT_OK && uri != null) {
+            try {
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+                var sample = 1
+                while (bounds.outWidth / sample > 1000) sample *= 2
+                val bmp = contentResolver.openInputStream(uri)?.use {
+                    android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+                }
+                if (bmp != null) {
+                    val scale = 480f / maxOf(bmp.width, bmp.height)
+                    val small = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(bmp,
+                        (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true) else bmp
+                    val out = java.io.ByteArrayOutputStream()
+                    small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 60, out)
+                    b64 = android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+                }
+            } catch (_: Exception) {}
+        }
+        uri?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) {} }
+        roomPhotoUri = null
+        finishRoom(b64)
+    }
+
+    private fun finishRoom(photo: String?) {
+        val r = pendingRoom ?: return
+        pendingRoom = null
+        Rooms.add(this, r.copy(photo = photo))
+        if (r.toilet) askBackgroundLocation()
+        Toast.makeText(this, "${r.name} kaydedildi" + if (photo == null) " (fotoğrafsız)" else "", Toast.LENGTH_LONG).show()
+        roomsShown = ""
+        refresh()
+    }
+
+    private fun renderRooms() {
+        val rooms = Rooms.all(this)
+        val key = rooms.joinToString { it.id }
+        if (key == roomsShown) return
+        roomsShown = key
+        roomsBox.removeAllViews()
+        rooms.forEach { room ->
+            roomsBox.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(6), 0, dp(6))
+                addView(text((if (room.toilet) "🚽 " else "🏠 ") + room.name +
+                    (if (room.photo != null) "  📷" else ""), 15f).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                })
+                addView(text("Sil", 13f, true, 0xFFFFB4B0.toInt()).apply {
+                    setPadding(dp(14), dp(6), dp(14), dp(6))
+                    background = rounded(0x22C9534F, 50)
+                    setOnClickListener {
+                        if (!canEditRooms()) {
+                            Toast.makeText(this@MainActivity, "Silmek için acil şifre ya da 30 dk bekleme gerekiyor.", Toast.LENGTH_LONG).show()
+                        } else {
+                            Rooms.remove(this@MainActivity, room.id); roomsShown = ""; refresh()
+                        }
+                    }
+                })
+            })
+        }
     }
 
     /** Arka planda da ağları görebilmek için "Her zaman izin ver" gerekir. */
@@ -488,14 +602,18 @@ class MainActivity : Activity() {
         // Tuvalet kontrolü durumu (kapatmak tam kilit açma ister, açmak serbest)
         toiletSwitch.isEnabled = unlocked || !toiletSwitch.isChecked
         toiletSwitch.alpha = if (toiletSwitch.isEnabled) 1f else 0.6f
+        renderRooms()
+        val rooms = Rooms.all(this)
         toiletInfo.text = when {
-            Store.toiletBssid(this) == null -> "Henüz tuvalet ayarlanmadı."
-            !ToiletWatcher.hasLocationPermission(this) -> "⚠️ Konum izni yok. Butona basıp izin ver."
+            rooms.none { it.toilet } -> "Henüz tuvalet eklenmedi. Tuvaletin içindeyken \"Oda ekle\"ye bas ve \"Bu oda tuvalet\"i işaretle."
+            !ToiletWatcher.hasLocationPermission(this) -> "⚠️ Konum izni yok. \"Oda ekle\"ye basıp izin ver."
             else -> {
-                val rssi = ToiletWatcher.currentRssi(this)
-                val th = Store.toiletRssi(this) - ToiletWatcher.MARGIN_DBM
-                "Hotspot: ${Store.toiletSsid(this)}\nŞu an: ${rssi?.let { "$it dBm" } ?: "görünmüyor"} · eşik: $th dBm → " +
-                    (if (rssi != null && rssi >= th) "YAKIN (tuvalet)" else "uzak")
+                val scan = ToiletWatcher.scanMap(this)
+                val near = Rooms.nearest(this, scan)
+                val inT = Rooms.inToilet(this, scan)
+                if (scan.isEmpty()) "Şu an hiç ağ görünmüyor (Wi-Fi/konum açık mı?)"
+                else "Tahmini yer: ${near?.first?.name ?: "?"} (fark ${near?.second?.let { "%.0f".format(it) } ?: "-"} dBm)" +
+                    (if (inT) " → TUVALET" else "")
             }
         }
 

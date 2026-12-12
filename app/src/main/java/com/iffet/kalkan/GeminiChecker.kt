@@ -73,7 +73,25 @@ object GeminiChecker {
     // ---------------- Ortak ----------------
 
     /** Anahtar ve modelleri sırayla dener. Bu fonksiyon beklemeli çalışır, ana iş parçacığında çağırma. */
-    private fun askYesNo(app: Context, parts: JSONArray): Boolean? {
+    private fun askYesNo(app: Context, parts: JSONArray): Boolean? =
+        askRaw(app, parts)?.uppercase(Locale("tr", "TR"))?.startsWith("EVET")
+
+    /**
+     * Birden fazla resimle serbest soru (oda tanıma). Cevap metni ana iş parçacığında verilir, alınamazsa null.
+     */
+    fun askImagesText(c: Context, prompt: String, imagesBase64: List<String>, cb: (String?) -> Unit) {
+        val app = c.applicationContext
+        val parts = JSONArray().put(JSONObject().put("text", prompt))
+        imagesBase64.forEach { b64 ->
+            parts.put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", b64)))
+        }
+        thread {
+            val r = if (Store.apiKeys(app).isEmpty()) null else askRaw(app, parts)
+            main.post { cb(r) }
+        }
+    }
+
+    private fun askRaw(app: Context, parts: JSONArray): String? {
         val keys = Store.apiKeys(app)
         val models = Store.models(app)
         for (key in keys) for (model in models) {
@@ -83,7 +101,7 @@ object GeminiChecker {
             when (val r = call(key, model, parts)) {
                 is Result.Answer -> {
                     lastStatus = "✅ Çalışıyor: $model (anahtar …${key.takeLast(4)})"
-                    return r.yes
+                    return r.text
                 }
                 Result.Quota -> skipUntil[combo] = SystemClock.elapsedRealtime() + SKIP_QUOTA_MS
                 Result.Missing -> skipUntil[combo] = SystemClock.elapsedRealtime() + SKIP_MISSING_MS
@@ -99,7 +117,7 @@ object GeminiChecker {
     }
 
     private sealed class Result {
-        data class Answer(val yes: Boolean) : Result()
+        data class Answer(val text: String) : Result()
         object Quota : Result()
         object Missing : Result()
         object BadKey : Result()
@@ -129,7 +147,7 @@ object GeminiChecker {
                         ?.optJSONObject("content")?.optJSONArray("parts")
                         ?.optJSONObject(0)?.optString("text", "") ?: ""
                     // Sadece cevap EVET ile başlıyorsa EVET say
-                    Result.Answer(text.trim().uppercase(Locale("tr", "TR")).startsWith("EVET"))
+                    Result.Answer(text.trim())
                 }
                 429, 500, 503 -> Result.Quota   // kota doldu veya model yoğun
                 404 -> Result.Missing           // model adı yanlış / kaldırılmış / resim desteklemiyor
