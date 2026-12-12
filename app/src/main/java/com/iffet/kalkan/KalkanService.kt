@@ -203,8 +203,10 @@ class KalkanService : AccessibilityService() {
     private val alarm by lazy { AlarmOverlay(this) { seatTimeout() } }
 
     /** Tuvalet kontrolü: hotspot'a 1 dk yakın kalınca "oturduğun yeri çek" alarmı. */
+    @Volatile private var lastTouch = 0L
+
     private val toilet by lazy {
-        ToiletWatcher(this) {
+        ToiletWatcher(this, lastTouch = { lastTouch }) {
             if (!alarm.isShowing && !shield.isShowing && !inCall) {
                 performGlobalAction(GLOBAL_ACTION_HOME)
                 main.postDelayed({ alarm.show("seat") }, 300)
@@ -379,6 +381,10 @@ class KalkanService : AccessibilityService() {
         // Ekran polisi ve alarm için: hangi uygulama önde, telefon kullanılıyor mu
         if (pkg != "com.android.systemui") {
             watcher.noteActivity()
+            if (e.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED || e.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED ||
+                e.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED || e.eventType == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START) {
+                lastTouch = android.os.SystemClock.elapsedRealtime()
+            }
             // Kendi kapsül/alarm pencerelerimiz önde sayılmasın, sadece kendi ekranlarımız (Activity) sayılsın
             val ownOverlay = pkg == packageName && e.className?.toString()?.endsWith("Activity") != true
             if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !ownOverlay) {

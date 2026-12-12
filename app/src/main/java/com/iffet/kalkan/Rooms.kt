@@ -84,13 +84,19 @@ object Rooms {
         return rooms.map { it to distance(it, scan, oneSided = false, universe = u) }.minByOrNull { it.second }
     }
 
-    /** Tuvalette mi? */
+    /** Tuvalet, ikinci en benzer odadan en az bu kadar (dB) daha benzer olmalı; yoksa kararsız = tuvalet değil. */
+    const val CLEAR_LEAD = 3.0
+
+    /** Tuvalette mi? Kararsız kalınca HAYIR der (yanlış alarm olmasın). */
     fun inToilet(c: Context, scan: Map<String, Int>): Boolean {
         val rooms = all(c)
         val toilets = rooms.filter { it.toilet }
         if (toilets.isEmpty() || scan.isEmpty()) return false
         if (rooms.size == 1) return distance(toilets[0], scan, oneSided = true) <= TOILET_ONLY_MARGIN
-        val (room, d) = nearest(c, scan) ?: return false
-        return room.toilet && d <= MATCH_MAX
+        val u = universe(rooms)
+        val ranked = rooms.map { it to distance(it, scan, oneSided = false, universe = u) }.sortedBy { it.second }
+        val (best, d) = ranked.first()
+        val second = ranked.getOrNull(1)?.second ?: Double.MAX_VALUE
+        return best.toilet && d <= MATCH_MAX && second - d >= CLEAR_LEAD
     }
 }

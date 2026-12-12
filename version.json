@@ -1,5 +1,5 @@
 {
-  "versionCode": 23,
-  "versionName": "5.1",
-  "notes": "Oda tahmini düzeltildi: bütün ağlar kaydedilir, odalar aynı listeyle karşılaştırılır. Odaları yeniden ekle."
+  "versionCode": 24,
+  "versionName": "5.2",
+  "notes": "Tuvalet: sinyal yumuşatma, kararsızsa alarm yok, 1 dk kesintisiz, sadece ekrana dokunuyorsan."
 }

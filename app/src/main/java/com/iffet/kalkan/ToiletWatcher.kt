@@ -18,7 +18,12 @@ import android.os.SystemClock
  *  - Sinyal bu güçteyse (6 dBm pay ile) "yakın" sayılır.
  *  - Telefon kullanılırken 1 dakika boyunca yakın kalırsa: alarm + "oturduğun yeri çek".
  */
-class ToiletWatcher(private val ctx: Context, private val onNearTooLong: () -> Unit) {
+class ToiletWatcher(
+    private val ctx: Context,
+    /** Ekrana en son ne zaman dokunuldu (elapsedRealtime). Namazda ekran açık ama dokunulmuyorsa alarm çalmasın. */
+    private val lastTouch: () -> Long,
+    private val onNearTooLong: () -> Unit
+) {
     companion object {
         const val NEAR_MS = 60_000L
         const val MARGIN_DBM = 6
@@ -60,12 +65,24 @@ class ToiletWatcher(private val ctx: Context, private val onNearTooLong: () -> U
     private val keyguard = ctx.getSystemService(KeyguardManager::class.java)
     private var nearSince = 0L
     private var farCount = 0
+    /** Yumuşatılmış sinyaller: tek taramadaki zıplamalar karar verdirmesin. */
+    private val smooth = HashMap<String, Double>()
 
     fun start() { h.removeCallbacks(loop); h.postDelayed(loop, 5_000L) }
     fun stop() { h.removeCallbacks(loop) }
 
     /** Alarm çözülünce (tuvalet değil / mutfağa gitti) sayaç sıfırlanır. */
     fun reset() { nearSince = 0L; farCount = 0 }
+
+    private fun smoothed(scan: Map<String, Int>): Map<String, Int> {
+        val keys = smooth.keys + scan.keys
+        for (b in keys) {
+            val cur = (scan[b] ?: -100).toDouble()
+            smooth[b] = smooth[b]?.let { it * 0.5 + cur * 0.5 } ?: cur
+        }
+        smooth.entries.removeAll { it.value < -95 }
+        return smooth.mapValues { it.value.toInt() }
+    }
 
     private val loop = object : Runnable {
         override fun run() {
@@ -78,16 +95,16 @@ class ToiletWatcher(private val ctx: Context, private val onNearTooLong: () -> U
         if (!Store.toiletEnabled(ctx) || Rooms.all(ctx).none { it.toilet } || !hasLocationPermission(ctx)) { reset(); return }
         requestScan(ctx) // Android bazen kısıtlar; o zaman sistemin son taraması kullanılır
         val now = SystemClock.elapsedRealtime()
-        if (isNear(ctx)) {
-            farCount = 0
+        if (Rooms.inToilet(ctx, smoothed(scanMap(ctx)))) {
             if (nearSince == 0L) nearSince = now
-            val using = power.isInteractive && !keyguard.isKeyguardLocked
+            // Telefonu gerçekten kullanıyor mu: ekran açık + kilit açık + son 45 sn'de ekrana dokunmuş
+            val using = power.isInteractive && !keyguard.isKeyguardLocked && now - lastTouch() < 45_000L
             if (using && now - nearSince >= NEAR_MS && TrustedClock.now(ctx) >= Store.toiletQuietUntil(ctx)) {
                 nearSince = 0L
                 onNearTooLong()
             }
-        } else if (++farCount >= 2) {
-            nearSince = 0L // iki kez üst üste uzaksa çıktı say
+        } else {
+            nearSince = 0L // 1 dakika KESİNTİSİZ tuvalet çıkmalı; bir kez bile oda çıkarsa sıfırla
         }
     }
 }

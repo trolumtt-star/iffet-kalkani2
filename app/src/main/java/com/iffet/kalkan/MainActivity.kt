@@ -615,7 +615,7 @@ class MainActivity : Activity() {
             rooms.none { it.toilet } -> "Henüz tuvalet eklenmedi. Tuvaletin içindeyken \"Oda ekle\"ye bas ve \"Bu oda tuvalet\"i işaretle."
             !ToiletWatcher.hasLocationPermission(this) -> "⚠️ Konum izni yok. \"Oda ekle\"ye basıp izin ver."
             else -> {
-                val scan = ToiletWatcher.scanMap(this)
+                val scan = ToiletWatcher.scanMap(this) // anlık (alarm kararı yumuşatılmış sinyalle verilir)
                 val near = Rooms.nearest(this, scan)
                 val inT = Rooms.inToilet(this, scan)
                 if (scan.isEmpty()) "Şu an hiç ağ görünmüyor (Wi-Fi/konum açık mı?)"
