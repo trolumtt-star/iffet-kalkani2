@@ -49,6 +49,8 @@ class MainActivity : Activity() {
     private lateinit var scrollInfo: TextView
     private lateinit var watchInfo: TextView
     private lateinit var urgeInfo: TextView
+    private lateinit var toiletSwitch: Switch
+    private lateinit var toiletInfo: TextView
     private lateinit var a11yRow: View
     private lateinit var adminRow: View
     private lateinit var a11yBtn: Button
@@ -224,6 +226,21 @@ class MainActivity : Activity() {
             })
         })
 
+        // --- Tuvalet kontrolü ---
+        col.addView(card().apply {
+            addView(label("Tuvalet kontrolü"))
+            addView(text("Tuvalete yakın SABİT duran bir telefonun hotspot'unu aç (bağlanmana gerek yok). Tuvalette \"Burası tuvalet\"e bas ve o ağı seç. Telefonu kullanırken 1 dakika o bölgede kalırsan alarm çalar: oturduğun yeri çekersin. Tuvaletse mutfağa gönderir; 60 sn içinde çekmezsen telefon 10 dakika kilitlenir.", 13f, color = C.MUTED))
+            toiletSwitch = Switch(this@MainActivity).apply {
+                text = "Tuvalet kontrolü"
+                textSize = 15f; setTextColor(C.TEXT); setPadding(0, dp(10), 0, dp(4))
+                isChecked = Store.toiletEnabled(this@MainActivity)
+                setOnCheckedChangeListener { _, on -> Store.setToiletEnabled(this@MainActivity, on) }
+            }
+            addView(toiletSwitch)
+            toiletInfo = text("", 14f, color = C.GOLD_SOFT); addView(toiletInfo)
+            addView(button("🚽  Burası tuvalet (hotspot'u seç)", C.GREY) { calibrateToilet() })
+        })
+
         // --- Aile bildirimi ---
         col.addView(card().apply {
             addView(label("Aile bildirimi"))
@@ -318,6 +335,53 @@ class MainActivity : Activity() {
             updateText.text = msg
             if (!msg.startsWith("İndiriliyor") && !msg.startsWith("Kuruluyor")) { updating = false; updateBtn.isEnabled = true }
         }
+    }
+
+    private fun calibrateToilet() {
+        if (Store.toiletBssid(this) != null && !Store.isSettingsUnlocked(this)) {
+            Toast.makeText(this, "Tuvalet zaten ayarlı. Değiştirmek için acil şifre ya da 30 dk bekleme gerekiyor.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!ToiletWatcher.hasLocationPermission(this)) {
+            requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION,
+                android.Manifest.permission.ACCESS_COARSE_LOCATION), 8)
+            Toast.makeText(this, "Wi-Fi ağlarını görmek için konum izni gerekiyor. İzin verip tekrar bas.", Toast.LENGTH_LONG).show()
+            return
+        }
+        Toast.makeText(this, "Ağlar taranıyor...", Toast.LENGTH_SHORT).show()
+        ToiletWatcher.requestScan(this)
+        h.postDelayed({
+            val nets = ToiletWatcher.visibleNetworks(this).distinctBy { it.first }.take(15)
+            if (nets.isEmpty()) {
+                Toast.makeText(this, "Hiç ağ görünmüyor. Wi-Fi'ı (bağlanmadan) ve konumu aç, hotspot'un açık olduğundan emin ol.", Toast.LENGTH_LONG).show()
+                return@postDelayed
+            }
+            AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Tuvaletteki hotspot hangisi?")
+                .setItems(nets.map { "${it.second}   (${it.third} dBm)" }.toTypedArray()) { _, i ->
+                    val n = nets[i]
+                    Store.setToilet(this, n.first, n.second, n.third)
+                    askBackgroundLocation()
+                    Toast.makeText(this, "Tuvalet kaydedildi: ${n.second}", Toast.LENGTH_LONG).show()
+                    refresh()
+                }
+                .setNegativeButton("Vazgeç", null)
+                .show()
+        }, 3000)
+    }
+
+    /** Arka planda da ağları görebilmek için "Her zaman izin ver" gerekir. */
+    private fun askBackgroundLocation() {
+        if (android.os.Build.VERSION.SDK_INT < 29) return
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Bir izin daha")
+            .setMessage("Uygulama kapalıyken de tuvalete girdiğini anlayabilmesi için konumda \"Her zaman izin ver\"i seçmen gerekiyor.")
+            .setPositiveButton("Tamam") { _, _ ->
+                requestPermissions(arrayOf(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION), 9)
+            }
+            .show()
     }
 
     private fun askSms() {
@@ -420,6 +484,20 @@ class MainActivity : Activity() {
         adminRow.setChip(adm)
         a11yBtn.visibility = if (a11y) View.GONE else View.VISIBLE
         adminBtn.visibility = if (adm) View.GONE else View.VISIBLE
+
+        // Tuvalet kontrolü durumu (kapatmak tam kilit açma ister, açmak serbest)
+        toiletSwitch.isEnabled = unlocked || !toiletSwitch.isChecked
+        toiletSwitch.alpha = if (toiletSwitch.isEnabled) 1f else 0.6f
+        toiletInfo.text = when {
+            Store.toiletBssid(this) == null -> "Henüz tuvalet ayarlanmadı."
+            !ToiletWatcher.hasLocationPermission(this) -> "⚠️ Konum izni yok. Butona basıp izin ver."
+            else -> {
+                val rssi = ToiletWatcher.currentRssi(this)
+                val th = Store.toiletRssi(this) - ToiletWatcher.MARGIN_DBM
+                "Hotspot: ${Store.toiletSsid(this)}\nŞu an: ${rssi?.let { "$it dBm" } ?: "görünmüyor"} · eşik: $th dBm → " +
+                    (if (rssi != null && rssi >= th) "YAKIN (tuvalet)" else "uzak")
+            }
+        }
 
         val wins = Store.urgeWins(this)
         urgeInfo.text = "Dürtün geldiğinde sesi tamamen kıs (%0), sonra ses kısma tuşuna hızlıca 3 kez daha bas: alarm çalar, mutfakta su bardağının fotoğrafını çekene kadar susmaz. Ses açıkken kısmak alarm çaldırmaz." +

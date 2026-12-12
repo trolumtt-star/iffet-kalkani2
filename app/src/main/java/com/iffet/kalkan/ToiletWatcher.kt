@@ -1,0 +1,93 @@
+package com.iffet.kalkan
+
+import android.Manifest
+import android.app.KeyguardManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.wifi.WifiManager
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+
+/**
+ * TUVALET KONTROLÜ: tuvalete yakın sabit duran bir hotspot'un (eski telefon / anneannenin telefonu)
+ * Wi-Fi sinyal gücüne bakar. Bağlanmaya gerek yok, sadece görmesi yeter (mobil veri çalışmaya devam eder).
+ *
+ *  - "Burası tuvalet" kalibrasyonunda o ağın sinyal gücü kaydedilir.
+ *  - Sinyal bu güçteyse (6 dBm pay ile) "yakın" sayılır.
+ *  - Telefon kullanılırken 1 dakika boyunca yakın kalırsa: alarm + "oturduğun yeri çek".
+ */
+class ToiletWatcher(private val ctx: Context, private val onNearTooLong: () -> Unit) {
+    companion object {
+        const val NEAR_MS = 60_000L
+        const val MARGIN_DBM = 6
+        private const val LOOP_MS = 12_000L
+
+        fun hasLocationPermission(c: Context) =
+            c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+        /** Şu an görünen ağlar (kalibrasyon ekranı için): bssid, ad, sinyal. Güçlüden zayıfa. */
+        @Suppress("DEPRECATION", "MissingPermission")
+        fun visibleNetworks(c: Context): List<Triple<String, String, Int>> {
+            if (!hasLocationPermission(c)) return emptyList()
+            val wifi = c.applicationContext.getSystemService(WifiManager::class.java) ?: return emptyList()
+            return try {
+                wifi.scanResults.map { Triple(it.BSSID, it.SSID.ifBlank { "(adsız ağ)" }, it.level) }
+                    .sortedByDescending { it.third }
+            } catch (_: Exception) { emptyList() }
+        }
+
+        @Suppress("DEPRECATION")
+        fun requestScan(c: Context) {
+            try { c.applicationContext.getSystemService(WifiManager::class.java)?.startScan() } catch (_: Exception) {}
+        }
+
+        /** Kayıtlı hotspot'un şu anki sinyali (görünmüyorsa null). */
+        fun currentRssi(c: Context): Int? {
+            val bssid = Store.toiletBssid(c) ?: return null
+            return visibleNetworks(c).firstOrNull { it.first == bssid }?.third
+        }
+
+        fun isNear(c: Context): Boolean {
+            val rssi = currentRssi(c) ?: return false
+            return rssi >= Store.toiletRssi(c) - MARGIN_DBM
+        }
+    }
+
+    private val h = Handler(Looper.getMainLooper())
+    private val power = ctx.getSystemService(PowerManager::class.java)
+    private val keyguard = ctx.getSystemService(KeyguardManager::class.java)
+    private var nearSince = 0L
+    private var farCount = 0
+
+    fun start() { h.removeCallbacks(loop); h.postDelayed(loop, 5_000L) }
+    fun stop() { h.removeCallbacks(loop) }
+
+    /** Alarm çözülünce (tuvalet değil / mutfağa gitti) sayaç sıfırlanır. */
+    fun reset() { nearSince = 0L; farCount = 0 }
+
+    private val loop = object : Runnable {
+        override fun run() {
+            try { tick() } catch (_: Exception) {}
+            h.postDelayed(this, LOOP_MS)
+        }
+    }
+
+    private fun tick() {
+        if (!Store.toiletEnabled(ctx) || Store.toiletBssid(ctx) == null || !hasLocationPermission(ctx)) { reset(); return }
+        requestScan(ctx) // Android bazen kısıtlar; o zaman sistemin son taraması kullanılır
+        val now = SystemClock.elapsedRealtime()
+        if (isNear(ctx)) {
+            farCount = 0
+            if (nearSince == 0L) nearSince = now
+            val using = power.isInteractive && !keyguard.isKeyguardLocked
+            if (using && now - nearSince >= NEAR_MS && TrustedClock.now(ctx) >= Store.toiletQuietUntil(ctx)) {
+                nearSince = 0L
+                onNearTooLong()
+            }
+        } else if (++farCount >= 2) {
+            nearSince = 0L // iki kez üst üste uzaksa çıktı say
+        }
+    }
+}

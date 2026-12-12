@@ -42,7 +42,9 @@ class KitchenActivity : Activity() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(24), dp(60), dp(24), dp(40))
         }
-        col.addView(text(if (Store.alarmMode(this) == "urge") "📷 Su bardağı kontrolü" else "📷 Mutfak kontrolü", 26f, true).apply { gravity = Gravity.CENTER })
+        col.addView(text(when (Store.alarmMode(this)) {
+            "urge" -> "📷 Su bardağı kontrolü"; "seat" -> "📷 Oturduğun yer"; else -> "📷 Mutfak kontrolü"
+        }, 26f, true).apply { gravity = Gravity.CENTER })
         status = text("Kamera açılıyor...", 16f, color = C.GOLD_SOFT).apply { gravity = Gravity.CENTER }
         col.addView(status)
         progress = ProgressBar(this).apply { visibility = android.view.View.GONE }
@@ -64,7 +66,11 @@ class KitchenActivity : Activity() {
 
     private fun openCamera() {
         retry.visibility = android.view.View.GONE
-        status.text = if (Store.alarmMode(this) == "urge") "Mutfağa git, su bardağının fotoğrafını çek." else "Mutfağa git ve fotoğraf çek."
+        status.text = when (Store.alarmMode(this)) {
+            "urge" -> "Mutfağa git, su bardağının fotoğrafını çek."
+            "seat" -> "Hareket etmeden oturduğun yeri çek (kendini değil, çevreni)."
+            else -> "Mutfağa git ve fotoğraf çek."
+        }
         val i = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
         try {
             val values = ContentValues().apply {
@@ -115,7 +121,9 @@ class KitchenActivity : Activity() {
         val out = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.JPEG, 75, out)
         val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-        val urge = Store.alarmMode(this) == "urge"
+        val mode = Store.alarmMode(this)
+        val urge = mode == "urge"
+        if (mode == "seat") { verifySeat(b64); return }
         val prompt = if (urge)
             "Bu fotoğrafta bir SU BARDAĞI (cam/plastik bardak, içinde su olabilir) var mı? " +
             "Bardak net görünüyorsa EVET, yoksa HAYIR. Sadece tek kelime: EVET veya HAYIR."
@@ -132,6 +140,23 @@ class KitchenActivity : Activity() {
                     retry.visibility = android.view.View.VISIBLE
                 }
             }
+        }
+    }
+
+    /** Oturduğu yer tuvalet/banyo mu? EVET -> mutfağa gönder. HAYIR ya da kontrol edilemedi -> serbest. */
+    private fun verifySeat(b64: String) {
+        val prompt = "Bu fotoğraf bir BANYO ya da TUVALET içinde mi çekilmiş? İşaretler: klozet, lavabo, " +
+            "banyo fayansı, duş, küvet, havlu askısı, tuvalet kağıdı. Sadece tek kelime: EVET veya HAYIR."
+        GeminiChecker.askImage(this, b64, prompt) { ok ->
+            progress.visibility = android.view.View.GONE
+            if (ok == true) {
+                status.text = "Tuvaletsin. Hemen kalk, mutfağa git!"
+                KalkanService.instance?.seatResult(inToilet = true)
+            } else {
+                status.text = if (ok == null) "Fotoğraf kontrol edilemedi. Alarm kapatıldı." else "Tamam, tuvalette değilsin. Alarm sustu."
+                KalkanService.instance?.seatResult(inToilet = false) ?: Store.setAlarmActive(this, false)
+            }
+            status.postDelayed({ finish() }, 1500)
         }
     }
 

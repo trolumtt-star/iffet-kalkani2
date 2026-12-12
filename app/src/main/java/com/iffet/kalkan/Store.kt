@@ -52,6 +52,18 @@ object Store {
         return p(c).getInt("scroll_$y", 0)
     }
 
+    // --- Tuvalet kontrolü (hotspot) ---
+    fun toiletEnabled(c: Context) = p(c).getBoolean("toilet_on", true)
+    fun setToiletEnabled(c: Context, on: Boolean) = p(c).edit().putBoolean("toilet_on", on).apply()
+    fun toiletBssid(c: Context): String? = p(c).getString("toilet_bssid", null)
+    fun toiletSsid(c: Context) = p(c).getString("toilet_ssid", "") ?: ""
+    fun toiletRssi(c: Context) = p(c).getInt("toilet_rssi", -50)
+    fun setToilet(c: Context, bssid: String, ssid: String, rssi: Int) = p(c).edit()
+        .putString("toilet_bssid", bssid).putString("toilet_ssid", ssid).putInt("toilet_rssi", rssi)
+        .putBoolean("toilet_on", true).apply()
+    fun toiletQuietUntil(c: Context) = p(c).getLong("toilet_quiet", 0L)
+    fun setToiletQuiet(c: Context, ms: Long) = p(c).edit().putLong("toilet_quiet", TrustedClock.now(c) + ms).apply()
+
     // --- Ekran polisi ---
     fun watchEnabled(c: Context) = p(c).getBoolean("watch_enabled", true)
     fun setWatchEnabled(c: Context, on: Boolean) = p(c).edit().putBoolean("watch_enabled", on).apply()

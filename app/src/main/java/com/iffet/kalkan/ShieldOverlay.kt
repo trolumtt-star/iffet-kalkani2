@@ -45,15 +45,20 @@ class ShieldOverlay(private val svc: AccessibilityService) {
 
     val isShowing get() = root != null
 
-    fun show(reason: String) {
+    private var dur = DURATION_MS
+
+    /** durationMs: normalde 2 dk; tuvalet fotoğrafı çekilmezse 10 dk. */
+    fun show(reason: String, durationMs: Long = DURATION_MS) {
         val saves = Store.addSave(svc)
         if (root != null) { // zaten açıksa süreyi baştan başlat
-            endAt = TrustedClock.now(svc) + DURATION_MS
+            dur = maxOf(durationMs, endAt - TrustedClock.now(svc))
+            endAt = TrustedClock.now(svc) + dur
             reasonTv.text = reason
             countTv.text = savesText(saves)
             return
         }
-        endAt = TrustedClock.now(svc) + DURATION_MS
+        dur = durationMs
+        endAt = TrustedClock.now(svc) + dur
         verses = Content.shuffledSequence()
         idx = 0
 
@@ -101,7 +106,7 @@ class ShieldOverlay(private val svc: AccessibilityService) {
             val left = endAt - TrustedClock.now(svc)
             if (left <= 0) { hide(); return }
             timerTv.text = fmt(left)
-            bar.progress = (1000 * (DURATION_MS - left) / DURATION_MS).toInt()
+            bar.progress = (1000 * (dur - left) / dur).toInt()
             h.postDelayed(this, 250)
         }
     }
@@ -196,7 +201,7 @@ class ShieldOverlay(private val svc: AccessibilityService) {
             setPadding(dp(22), dp(14), dp(22), dp(30))
             setBackgroundColor(0xE606140F.toInt())
         }
-        timerTv = text(fmt(DURATION_MS), 34f, true, C.GOLD).apply { gravity = Gravity.CENTER }
+        timerTv = text(fmt(dur), 34f, true, C.GOLD).apply { gravity = Gravity.CENTER }
         bottom.addView(timerTv)
         bottom.addView(text("Bu ekran süre bitince kendiliğinden kapanır. Bu sürede zikret, dürtü geçecek.", 13f, color = C.MUTED)
             .apply { gravity = Gravity.CENTER })

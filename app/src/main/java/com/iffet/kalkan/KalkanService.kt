@@ -200,7 +200,36 @@ class KalkanService : AccessibilityService() {
     }
 
     private val shield by lazy { ShieldOverlay(this) }
-    private val alarm by lazy { AlarmOverlay(this) }
+    private val alarm by lazy { AlarmOverlay(this) { seatTimeout() } }
+
+    /** Tuvalet kontrolü: hotspot'a 1 dk yakın kalınca "oturduğun yeri çek" alarmı. */
+    private val toilet by lazy {
+        ToiletWatcher(this) {
+            if (!alarm.isShowing && !shield.isShowing && !inCall) {
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                main.postDelayed({ alarm.show("seat") }, 300)
+            }
+        }
+    }
+
+    /** 60 sn içinde oturduğu yerin fotoğrafını çekmedi: telefon 10 dk kilit. */
+    private fun seatTimeout() {
+        alarm.stop()
+        toilet.reset()
+        Store.setToiletQuiet(this, 20 * 60_000L)
+        shield.show("Fotoğraf çekmedin. Telefon 10 dakika kilitli.", 10 * 60_000L)
+    }
+
+    /** Oturduğu yerin fotoğrafı kontrol edildi. */
+    fun seatResult(inToilet: Boolean) {
+        alarm.stop()
+        toilet.reset()
+        if (inToilet) {
+            main.postDelayed({ alarm.show("toilet") }, 800) // mutfağa git, mutfak fotoğrafı
+        } else {
+            Store.setToiletQuiet(this, 20 * 60_000L)
+        }
+    }
     private val island by lazy { PoliceIsland(this) }
     private var foregroundPkg: String? = null
 
@@ -237,6 +266,7 @@ class KalkanService : AccessibilityService() {
     /** Mutfak fotoğrafı onaylandı. */
     fun kitchenDone() {
         val urge = Store.alarmMode(this) == "urge"
+        if (Store.alarmMode(this) == "toilet") { Store.setToiletQuiet(this, 20 * 60_000L); toilet.reset() }
         alarm.stop()
         if (urge) Store.addUrgeWin(this)
         main.postDelayed({
@@ -303,6 +333,7 @@ class KalkanService : AccessibilityService() {
         instance = this
         watcher.start()
         main.post(callWatch)
+        toilet.start()
         // Uygulama kapatılıp açıldıysa ve alarm çalıyorduysa geri gelsin
         if (Store.alarmActive(this)) main.postDelayed({ alarm.show() }, 1000)
         toast("İffet Kalkanı aktif. Allah yardımcın olsun 🤲")
@@ -603,6 +634,7 @@ class KalkanService : AccessibilityService() {
         instance = null
         watcher.stop()
         main.removeCallbacks(callWatch)
+        toilet.stop()
         island.hide()
         val alarmWasOn = Store.alarmActive(this)
         alarm.stop()

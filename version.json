@@ -1,5 +1,5 @@
 {
-  "versionCode": 20,
-  "versionName": "4.8",
-  "notes": "Arama gelince kalkan ekranları çekilir. Dürtü butonu sadece ses %0 iken çalışır."
+  "versionCode": 21,
+  "versionName": "4.9",
+  "notes": "Tuvalet kontrolü: hotspot ile 1 dk yakınlıkta alarm, oturduğun yerin fotoğrafı."
 }

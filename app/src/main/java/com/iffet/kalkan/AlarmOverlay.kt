@@ -24,7 +24,15 @@ import android.widget.LinearLayout
  * Mutfağa gidip mutfağın fotoğrafı çekilip onaylanana kadar susmaz.
  * Güvenlik için: telefon çalarsa gizlenir, ve en fazla 15 dakika sürer.
  */
-class AlarmOverlay(private val svc: AccessibilityService) {
+class AlarmOverlay(
+    private val svc: AccessibilityService,
+    /** "seat" modunda 60 sn içinde fotoğraf çekilmezse çağrılır (telefon 10 dk kilitlenir). */
+    private val onSeatTimeout: () -> Unit = {}
+) {
+    companion object Modes {
+        const val SEAT_MS = 60_000L
+    }
+
     companion object {
         private const val MAX_MS = 15 * 60_000L
     }
@@ -43,8 +51,7 @@ class AlarmOverlay(private val svc: AccessibilityService) {
     fun show(mode: String = Store.alarmMode(svc)) {
         if (root != null) return
         Store.setAlarmMode(svc, mode)
-        val urge = mode == "urge"
-        val view = build(urge)
+        val view = build(mode)
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -58,6 +65,7 @@ class AlarmOverlay(private val svc: AccessibilityService) {
         Store.setAlarmActive(svc, true)
         startSound()
         h.postDelayed(safetyStop, MAX_MS)
+        if (mode == "seat") { seatDeadline = android.os.SystemClock.elapsedRealtime() + SEAT_MS; h.post(seatTick) }
     }
 
     /** Kamera veya telefon görüşmesi için geçici olarak gizle (alarm çalmaya devam eder, aramada susar). */
@@ -68,6 +76,7 @@ class AlarmOverlay(private val svc: AccessibilityService) {
 
     fun stop() {
         h.removeCallbacks(safetyStop)
+        h.removeCallbacks(seatTick)
         bgAnim?.cancel(); bgAnim = null
         try { player?.stop(); player?.release() } catch (_: Exception) {}
         player = null
@@ -81,6 +90,19 @@ class AlarmOverlay(private val svc: AccessibilityService) {
     }
 
     private val safetyStop = Runnable { stop() }
+
+    // --- "Oturduğun yeri çek" geri sayımı ---
+    private var seatDeadline = 0L
+    private var countdownTv: android.widget.TextView? = null
+    private val seatTick = object : Runnable {
+        override fun run() {
+            if (root == null) return
+            val left = seatDeadline - android.os.SystemClock.elapsedRealtime()
+            if (left <= 0) { onSeatTimeout(); return }
+            countdownTv?.text = "${(left + 999) / 1000} sn içinde çekmezsen telefon 10 dakika kilitlenecek"
+            h.postDelayed(this, 250)
+        }
+    }
 
     private fun startSound() {
         try {
@@ -105,7 +127,21 @@ class AlarmOverlay(private val svc: AccessibilityService) {
         } catch (_: Exception) {}
     }
 
-    private fun build(urge: Boolean): View = with(svc) {
+    private fun build(mode: String): View = with(svc) {
+        val urge = mode == "urge"
+        val title = when (mode) { "urge" -> "DÜRTÜ ALARMI"; "seat" -> "TUVALETTE MİSİN?"; "toilet" -> "ÇIK TUVALETTEN"; else -> "YAKALANDIN" }
+        val sub = when (mode) {
+            "urge" -> "Dürtün olduğunu söyledin. Helal olsun, şimdi kalk."
+            "seat" -> "1 dakikadır tuvalet bölgesindesin."
+            "toilet" -> "Fotoğraf tuvaleti gösteriyor. Hemen kalk."
+            else -> "Polis ekranında kışkırtıcı bir şey gördü."
+        }
+        val steps = when (mode) {
+            "urge" -> "1. Kalk, mutfağa git.\n2. Bir su bardağına su doldur.\n3. Aşağıdaki butona bas ve bardağın fotoğrafını çek.\n4. Fotoğraf onaylanınca alarm susacak. Sonra o suyu iç."
+            "seat" -> "Hareket etmeden, OTURDUĞUN YERİN fotoğrafını çek (kendini değil, çevreni).\nTuvalette değilsen alarm susar ve 20 dakika rahat bırakır."
+            else -> "1. Kalk, telefonu alıp mutfağa git.\n2. Aşağıdaki butona bas ve mutfağın fotoğrafını çek.\n3. Fotoğraf onaylanınca alarm susacak."
+        }
+        val btn = when (mode) { "urge" -> "📷  Su bardağının fotoğrafını çek"; "seat" -> "📷  Oturduğun yeri çek"; else -> "📷  Mutfağın fotoğrafını çek" }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -122,23 +158,32 @@ class AlarmOverlay(private val svc: AccessibilityService) {
         }
 
         col.addView(PoliceView(this, angry = true), LinearLayout.LayoutParams(dp(170), dp(170)))
-        col.addView(text(if (urge) "DÜRTÜ ALARMI" else "YAKALANDIN", 34f, true).apply {
+        col.addView(text(title, 32f, true).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.08f
         })
-        col.addView(text(if (urge) "Dürtün olduğunu söyledin. Helal olsun, şimdi kalk." else "Polis ekranında kışkırtıcı bir şey gördü.", 16f, color = C.GOLD_SOFT).apply {
+        col.addView(text(sub, 16f, color = C.GOLD_SOFT).apply {
             gravity = Gravity.CENTER
         })
+        if (mode == "seat") {
+            countdownTv = text("", 16f, true, 0xFFFFD27A.toInt()).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                background = rounded(0x33FFD27A, 50)
+                layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14) }
+            }
+            col.addView(countdownTv)
+        } else countdownTv = null
 
         col.addView(card(soft = true).apply {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(26) }
             addView(label("Şimdi ne yapacaksın"))
-            addView(text(if (urge)
-                "1. Kalk, mutfağa git.\n2. Bir su bardağına su doldur.\n3. Aşağıdaki butona bas ve bardağın fotoğrafını çek.\n4. Fotoğraf onaylanınca alarm susacak. Sonra o suyu iç."
-                else "1. Kalk, telefonu alıp mutfağa git.\n2. Aşağıdaki butona bas ve mutfağın fotoğrafını çek.\n3. Fotoğraf onaylanınca alarm susacak.", 17f))
+            addView(text(steps, 17f))
         })
 
-        col.addView(button(if (urge) "📷  Su bardağının fotoğrafını çek" else "📷  Mutfağın fotoğrafını çek", C.GOLD, C.BG_BOTTOM) {
+        col.addView(button(btn, C.GOLD, C.BG_BOTTOM) {
+            // Kamera açılınca 90 sn daha süre (fotoğraf çekiliyor)
+            if (mode == "seat") seatDeadline = android.os.SystemClock.elapsedRealtime() + 90_000L
             svc.startActivity(Intent(svc, KitchenActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
         }.apply {
