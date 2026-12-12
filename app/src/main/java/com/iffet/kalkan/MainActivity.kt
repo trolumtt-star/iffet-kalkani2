@@ -620,7 +620,7 @@ class MainActivity : Activity() {
                 val inT = Rooms.inToilet(this, scan)
                 val best = ranked.firstOrNull()
                 val decision = when {
-                    inT -> "TUVALET (1 dk sürerse alarm)"
+                    inT -> "TUVALET (2. kez görülünce 1 dk sayaç başlar)"
                     best?.first?.toilet == true -> "kararsız, fark az (alarm yok)"
                     else -> "${best?.first?.name ?: "?"} (alarm yok)"
                 }

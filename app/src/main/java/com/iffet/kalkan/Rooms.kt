@@ -95,6 +95,17 @@ object Rooms {
         return rooms.map { it to distance(it, scan, oneSided = false, universe = u) }.sortedBy { it.second }
     }
 
+    enum class Where { TOILET, UNSURE, OTHER }
+
+    /** TOILET: net tuvalet. OTHER: net başka oda. UNSURE: arada. */
+    fun classify(c: Context, scan: Map<String, Int>): Where {
+        if (inToilet(c, scan)) return Where.TOILET
+        val r = ranked(c, scan)
+        val best = r.firstOrNull() ?: return Where.UNSURE
+        val second = r.getOrNull(1)?.second ?: Double.MAX_VALUE
+        return if (!best.first.toilet && second - best.second >= CLEAR_LEAD) Where.OTHER else Where.UNSURE
+    }
+
     /** Tuvalet, ikinci en benzer odadan en az bu kadar (dB) daha benzer olmalı; yoksa kararsız = tuvalet değil. */
     const val CLEAR_LEAD = 3.0
 

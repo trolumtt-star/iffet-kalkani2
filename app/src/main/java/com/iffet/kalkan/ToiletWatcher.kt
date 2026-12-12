@@ -64,7 +64,8 @@ class ToiletWatcher(
     private val power = ctx.getSystemService(PowerManager::class.java)
     private val keyguard = ctx.getSystemService(KeyguardManager::class.java)
     private var nearSince = 0L
-    private var farCount = 0
+    private var farCount = 0           // art arda kaç kez NET başka oda çıktı
+    private val toiletHits = ArrayDeque<Long>()
     /** Yumuşatılmış sinyaller: tek taramadaki zıplamalar karar verdirmesin. */
     private val smooth = HashMap<String, Double>()
 
@@ -72,7 +73,7 @@ class ToiletWatcher(
     fun stop() { h.removeCallbacks(loop) }
 
     /** Alarm çözülünce (tuvalet değil / mutfağa gitti) sayaç sıfırlanır. */
-    fun reset() { nearSince = 0L; farCount = 0 }
+    fun reset() { nearSince = 0L; farCount = 0; toiletHits.clear() }
 
     private fun smoothed(scan: Map<String, Int>): Map<String, Int> {
         val keys = smooth.keys + scan.keys
@@ -95,16 +96,27 @@ class ToiletWatcher(
         if (!Store.toiletEnabled(ctx) || Rooms.all(ctx).none { it.toilet } || !hasLocationPermission(ctx)) { reset(); return }
         requestScan(ctx) // Android bazen kısıtlar; o zaman sistemin son taraması kullanılır
         val now = SystemClock.elapsedRealtime()
-        if (Rooms.inToilet(ctx, smoothed(scanMap(ctx)))) {
-            if (nearSince == 0L) nearSince = now
+        when (Rooms.classify(ctx, smoothed(scanMap(ctx)))) {
+            Rooms.Where.TOILET -> {
+                farCount = 0
+                toiletHits.addLast(now)
+                while (toiletHits.isNotEmpty() && now - toiletHits.first() > 60_000L) toiletHits.removeFirst()
+                // 1 dk içinde 2. kez tuvalet görülünce sayaç başlar (ilk görüldüğü andan itibaren)
+                if (nearSince == 0L && toiletHits.size >= 2) nearSince = toiletHits.first()
+            }
+            Rooms.Where.UNSURE -> farCount = 0 // kararsızlık sayacı durdurmaz
+            Rooms.Where.OTHER -> {
+                // Sayaç başladıysa sadece art arda 3 kez NET başka oda çıkınca sıfırlanır (~40 sn)
+                if (++farCount >= 3) { nearSince = 0L; toiletHits.clear(); farCount = 0 }
+            }
+        }
+        if (nearSince != 0L) {
             // Telefonu gerçekten kullanıyor mu: ekran açık + kilit açık + son 45 sn'de ekrana dokunmuş
             val using = power.isInteractive && !keyguard.isKeyguardLocked && now - lastTouch() < 45_000L
             if (using && now - nearSince >= NEAR_MS && TrustedClock.now(ctx) >= Store.toiletQuietUntil(ctx)) {
-                nearSince = 0L
+                reset()
                 onNearTooLong()
             }
-        } else {
-            nearSince = 0L // 1 dakika KESİNTİSİZ tuvalet çıkmalı; bir kez bile oda çıkarsa sıfırla
         }
     }
 }
