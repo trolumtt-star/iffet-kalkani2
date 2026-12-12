@@ -11,6 +11,8 @@ NE YAPAR
   Google ve Bing guvenli arama ZORUNLU, engelli siteler tarayicida da kapali.
 - Telefondaki uzak engel listesini (rules.json) okur: telefonda engellenen yeni siteler
   bilgisayarda da engellenir.
+- Sekme adinda +18 bir sey gecerse (hangi site olursa olsun) sekme kapanir,
+  ekrani 2 dakika ayetler kaplar. Alt+F4 ile kapanmaz.
 - Kurallar her 10 dakikada bir ve her acilista kendini geri yukler. Silsen de geri gelir.
 
 KALDIRMAK

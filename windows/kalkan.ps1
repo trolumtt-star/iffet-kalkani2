@@ -12,6 +12,17 @@ $Begin    = '# >>> IffetKalkani BASLANGIC'
 $End      = '# <<< IffetKalkani BITIS'
 $RulesUrl = 'https://raw.githubusercontent.com/trolumtt-star/iffet-kalkani2/main/rules.json'
 $WaitMin  = 30
+$Watcher  = Join-Path $Dir 'izleyici.ps1'
+$StartVbs = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\StartUp\IffetKalkani.vbs'
+
+function Ensure-Watcher {
+  # Her kullanıcı oturum açınca sekme adı izleyicisi gizlice başlasın
+  if (-not (Test-Path $Watcher)) { return }
+  $vbs = 'CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""' + $Watcher + '""", 0, False'
+  if (-not (Test-Path $StartVbs) -or (Get-Content $StartVbs -Raw) -notmatch 'izleyici') {
+    Set-Content -Path $StartVbs -Value $vbs -Encoding ASCII
+  }
+}
 
 # --- Engel listesi (telefondaki ile aynı) ---
 $Builtin = @(
@@ -26,7 +37,18 @@ $Builtin = @(
   'reddit.com','redd.it','redditmedia.com','redgifs.com','old.reddit.com',
   'x.com','twitter.com','t.co','twimg.com','mobile.twitter.com',
   'telegram.org','web.telegram.org','t.me','telegram.me',
-  'omegle.com','ome.tv','chatrandom.com','coomer.su','kemono.su','tumblr.com'
+  'omegle.com','ome.tv','chatrandom.com','coomer.su','kemono.su','tumblr.com',
+  # Daha fazla +18 site
+  'xnxx.com','xvideos.es','xhamster.desi','xhamster2.com','xhamster3.com','pornhub.org','pornhubpremium.com',
+  'thumbzilla.com','tube8.es','youporn.es','pornmd.com','porndig.com','pornhd.com','porntube.com','pornerbros.com',
+  'drtuber.com','nuvid.com','sunporno.com','gotporn.com','fux.com','xxxbunker.com','iceporn.com','pornoxo.com',
+  'ixxx.com','3movs.com','hdzog.com','upornia.com','vjav.com','hotmovs.com','tubepornclassic.com','shameless.com',
+  'xfreehd.com','pornzog.com','anysex.com','perfectgirls.net','pornhat.com','okxxx1.com','yespornplease.com',
+  'daftsex.com','paradisehill.cc','noodlemagazine.com','sxyprn.net','porngo.com','pornwhite.com','faphouse.com',
+  'camsoda.com','myfreecams.com','flirt4free.com','streamate.com','imlive.com','xlovecam.com','camwhores.tv',
+  'hentaimama.io','hentaicity.com','hentai.tv','hentaigasm.com','hanime1.me','simply-hentai.com','gelbooru.com',
+  'danbooru.donmai.us','rule34.paheal.net','e621.net','f95zone.to','nutaku.net','literotica.com','ifsa.vip',
+  'turkifsa.com','ifsalar.net','sikis.com','pornoizle.com','pornoizlesene.com','turkporno.com','sikisvideo.net'
 )
 
 function Is-Admin {
@@ -135,6 +157,9 @@ function Remove-All {
     }
     Remove-Item $FfFlag -Force
   }
+  Remove-Item $StartVbs -Force
+  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'izleyici\.ps1' } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
   schtasks /Delete /TN 'IffetKalkani' /F 2>$null | Out-Null
   schtasks /Delete /TN 'IffetKalkaniBaslangic' /F 2>$null | Out-Null
   Remove-Item $ReqFile -Force
@@ -149,6 +174,7 @@ function Apply {
   $d = Get-Domains
   Set-HostsBlock $d
   Set-BrowserPolicies $d
+  Ensure-Watcher
 }
 
 if (-not (Is-Admin)) { Write-Host 'Yonetici olarak calistirmalisin (kur.bat bunu kendisi yapar).'; exit 1 }
@@ -157,14 +183,18 @@ New-Item -ItemType Directory -Path $Dir -Force | Out-Null
 switch ($Mode) {
   'Install' {
     Copy-Item -Path $PSCommandPath -Destination $Self -Force
+    Copy-Item -Path (Join-Path $PSScriptRoot 'izleyici.ps1') -Destination $Watcher -Force
     Remove-Item $ReqFile -Force
     Apply
     $tr = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $Self -Mode Apply"
     # Her 10 dakikada bir ve her açılışta kuralları geri yükler (silinse bile geri gelir)
     schtasks /Create /TN 'IffetKalkani' /SC MINUTE /MO 10 /RU SYSTEM /RL HIGHEST /F /TR $tr | Out-Null
     schtasks /Create /TN 'IffetKalkaniBaslangic' /SC ONSTART /RU SYSTEM /RL HIGHEST /F /TR $tr | Out-Null
+    # İzleyiciyi hemen başlat (sonraki açılışlarda kendiliğinden başlar)
+    Start-Process -FilePath 'wscript.exe' -ArgumentList "`"$StartVbs`""
     Write-Host ''
     Write-Host 'Iffet Kalkani kuruldu. Allah yardimcin olsun.' -ForegroundColor Green
+    Write-Host '- Sekme adinda +18 bir sey gecerse sekme kapanir, ekrani 2 dk ayetler kaplar' 
     Write-Host '- +18 siteler, Reddit, X, Telegram bilgisayarin tamaminda kapali'
     Write-Host '- Chrome/Edge/Brave/Firefox: gizli sekme kapali, guvenli arama zorunlu'
     Write-Host '- Kurallar her 10 dakikada bir kendini geri yukler'
