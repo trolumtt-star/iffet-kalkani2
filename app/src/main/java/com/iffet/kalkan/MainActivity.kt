@@ -233,7 +233,7 @@ class MainActivity : Activity() {
         // --- Tuvalet kontrolü ---
         col.addView(card().apply {
             addView(label("Tuvalet kontrolü ve odalar"))
-            addView(text("Tuvalete yakın SABİT duran bir telefonun hotspot'unu aç (bağlanmana gerek yok). Her odanın İÇİNDEyken \"Oda ekle\"ye bas: adını yaz, ağları seç, odanın fotoğrafını çek. Telefonu kullanırken 1 dakika tuvalette kalırsan alarm çalar: oturduğun yeri çekersin, odaların fotoğraflarıyla karşılaştırılır. Tuvaletse mutfağa gönderir; 60 sn içinde çekmezsen telefon 10 dakika kilitlenir.", 13f, color = C.MUTED))
+            addView(text("Tuvalete yakın SABİT duran bir telefonun hotspot'unu aç (bağlanmana gerek yok). Her odanın İÇİNDEyken \"Oda ekle\"ye bas: adını yaz, kıpırdamadan 6 sn bekle (bütün ağlar kaydedilir), odanın fotoğrafını çek. Telefonu kullanırken 1 dakika tuvalette kalırsan alarm çalar: oturduğun yeri çekersin, odaların fotoğraflarıyla karşılaştırılır. Tuvaletse mutfağa gönderir; 60 sn içinde çekmezsen telefon 10 dakika kilitlenir.", 13f, color = C.MUTED))
             toiletSwitch = Switch(this@MainActivity).apply {
                 text = "Tuvalet kontrolü"
                 textSize = 15f; setTextColor(C.TEXT); setPadding(0, dp(10), 0, dp(4))
@@ -373,27 +373,34 @@ class MainActivity : Activity() {
             .show()
     }
 
-    /** 2) Bu odada görünen ağları seç (hotspot'u mutlaka işaretle). */
+    /**
+     * 2) Görünen BÜTÜN ağlar otomatik kaydedilir (seçim yok: seçim yapınca odalar adil karşılaştırılamıyordu).
+     * İki tarama yapılıp ortalaması alınır.
+     */
     private fun addRoomPickNetworks(name: String, toilet: Boolean) {
-        Toast.makeText(this, "Ağlar taranıyor...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Odanın içinde kıpırdamadan bekle, ağlar taranıyor (6 sn)...", Toast.LENGTH_LONG).show()
         h.postDelayed({
-            val nets = ToiletWatcher.visibleNetworks(this).distinctBy { it.first }.take(20)
-            if (nets.isEmpty()) {
-                Toast.makeText(this, "Hiç ağ görünmüyor. Wi-Fi'ı (bağlanmadan) ve konumu aç, hotspot açık mı bak.", Toast.LENGTH_LONG).show()
-                return@postDelayed
-            }
-            val checked = BooleanArray(nets.size) { true }
-            AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("$name: hangi ağlar kullanılsın?")
-                .setMultiChoiceItems(nets.map { "${it.second}   (${it.third} dBm)" }.toTypedArray(), checked) { _, i, on -> checked[i] = on }
-                .setPositiveButton("Fotoğrafı çek") { _, _ ->
-                    val fp = nets.filterIndexed { i, _ -> checked[i] }.associate { it.first to it.third }
-                    if (fp.isEmpty()) { Toast.makeText(this, "En az bir ağ seçmelisin (hotspot).", Toast.LENGTH_LONG).show(); return@setPositiveButton }
-                    pendingRoom = Room(java.util.UUID.randomUUID().toString(), name, toilet, fp, null)
-                    takeRoomPhoto()
+            val first = ToiletWatcher.scanMap(this)
+            ToiletWatcher.requestScan(this)
+            h.postDelayed({
+                val second = ToiletWatcher.scanMap(this)
+                val fp = (first.keys + second.keys).associateWith { b ->
+                    listOfNotNull(first[b], second[b]).average().toInt()
+                }.entries.sortedByDescending { it.value }.take(25).associate { it.key to it.value }
+                if (fp.isEmpty()) {
+                    Toast.makeText(this, "Hiç ağ görünmüyor. Wi-Fi'ı (bağlanmadan) ve konumu aç, hotspot açık mı bak.", Toast.LENGTH_LONG).show()
+                    return@postDelayed
                 }
-                .setNegativeButton("Vazgeç", null)
-                .show()
+                AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle("$name: ${fp.size} ağ kaydedilecek")
+                    .setMessage("Şimdi odanın fotoğrafını çek (duvarlar, eşyalar, fayans görünsün).")
+                    .setPositiveButton("Fotoğrafı çek") { _, _ ->
+                        pendingRoom = Room(java.util.UUID.randomUUID().toString(), name, toilet, fp, null)
+                        takeRoomPhoto()
+                    }
+                    .setNegativeButton("Vazgeç", null)
+                    .show()
+            }, 3000)
         }, 3000)
     }
 

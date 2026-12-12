@@ -1,5 +1,5 @@
 {
-  "versionCode": 22,
-  "versionName": "5.0",
-  "notes": "Odalar: her odanın sinyal izi ve fotoğrafı. Tuvalet tahmini ve fotoğraf kontrolü daha kesin."
+  "versionCode": 23,
+  "versionName": "5.1",
+  "notes": "Oda tahmini düzeltildi: bütün ağlar kaydedilir, odalar aynı listeyle karşılaştırılır. Odaları yeniden ekle."
 }

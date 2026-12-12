@@ -59,18 +59,30 @@ object Rooms {
         save(c, list)
     }
 
-    /** Ortalama sinyal farkı. oneSided: kayıttan güçlü olmak fark sayılmaz (tuvalete daha da yaklaşmışsın). */
-    fun distance(r: Room, scan: Map<String, Int>, oneSided: Boolean): Double {
-        if (r.fp.isEmpty()) return Double.MAX_VALUE
-        return r.fp.entries.map { (b, rec) ->
+    /**
+     * Ortalama sinyal farkı (dB). Bütün odalar AYNI ağ listesiyle (universe) karşılaştırılır;
+     * bir odada ya da şu anki taramada görünmeyen ağ -100 (yok) sayılır. Böylece az/güçlü ağ seçerek
+     * bir oda "daha benzer" görünemez.
+     * oneSided (sadece tuvalet kayıtlıyken): kayıttan güçlü olmak fark sayılmaz.
+     */
+    fun distance(r: Room, scan: Map<String, Int>, oneSided: Boolean, universe: Set<String> = r.fp.keys): Double {
+        if (r.fp.isEmpty() || universe.isEmpty()) return Double.MAX_VALUE
+        return universe.map { b ->
+            val rec = r.fp[b] ?: MISSING
             val cur = scan[b] ?: MISSING
             if (oneSided) maxOf(0, rec - cur).toDouble() else abs(cur - rec).toDouble()
         }.average()
     }
 
+    /** Odalarda kayıtlı bütün ağlar. */
+    private fun universe(rooms: List<Room>) = rooms.flatMap { it.fp.keys }.toSet()
+
     /** Şu an en çok benzenen oda ve farkı. */
-    fun nearest(c: Context, scan: Map<String, Int>): Pair<Room, Double>? =
-        all(c).map { it to distance(it, scan, oneSided = false) }.minByOrNull { it.second }
+    fun nearest(c: Context, scan: Map<String, Int>): Pair<Room, Double>? {
+        val rooms = all(c)
+        val u = universe(rooms)
+        return rooms.map { it to distance(it, scan, oneSided = false, universe = u) }.minByOrNull { it.second }
+    }
 
     /** Tuvalette mi? */
     fun inToilet(c: Context, scan: Map<String, Int>): Boolean {
