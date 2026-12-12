@@ -29,12 +29,10 @@ class AlarmOverlay(
     /** "seat" modunda 60 sn içinde fotoğraf çekilmezse çağrılır (telefon 10 dk kilitlenir). */
     private val onSeatTimeout: () -> Unit = {}
 ) {
-    companion object Modes {
-        const val SEAT_MS = 60_000L
-    }
 
     companion object {
         private const val MAX_MS = 15 * 60_000L
+        const val SEAT_MS = 60_000L
     }
 
     private val wm = svc.getSystemService(WindowManager::class.java)
