@@ -1,0 +1,22 @@
+IFFET KALKANI - WINDOWS
+
+KURULUM
+1. Zip'i bir klasore cikar.
+2. kur.bat dosyasina cift tikla, "Evet" de (yonetici izni).
+3. Tarayicilari kapatip yeniden ac.
+
+NE YAPAR
+- +18 siteler, Reddit, X (Twitter), Telegram bilgisayarin TAMAMINDA acilmaz (hosts dosyasi).
+- Chrome, Edge, Brave, Firefox, Yandex, Vivaldi: gizli sekme/InPrivate KAPALI,
+  Google ve Bing guvenli arama ZORUNLU, engelli siteler tarayicida da kapali.
+- Telefondaki uzak engel listesini (rules.json) okur: telefonda engellenen yeni siteler
+  bilgisayarda da engellenir.
+- Kurallar her 10 dakikada bir ve her acilista kendini geri yukler. Silsen de geri gelir.
+
+KALDIRMAK
+- kaldir.bat: 30 dakika sonra kalkan kendiliginden kalkar.
+- vazgec.bat: kaldirma istegini iptal eder.
+
+DURUST NOT
+Bilgisayarda yonetici sensin; cok ugrasan biri bunu asabilir. Amac durtu aninda araya
+30 dakika ve zahmet koymak. Durtu gelince kalk, abdest al, bir bardak su ic.
