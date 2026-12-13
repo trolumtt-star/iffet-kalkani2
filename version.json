@@ -1,5 +1,5 @@
 {
-  "versionCode": 29,
-  "versionName": "5.7",
-  "notes": "Gemini kontrol edemezse fotoğraf odaların referans fotoğraflarıyla telefonda karşılaştırılır."
+  "versionCode": 30,
+  "versionName": "5.8",
+  "notes": "Alarm çalarken tuvaletten çıkıp başka odada görünürsen alarm susar (2 dk ayet). Süre dolunca hâlâ tuvaletteysen 10 dk kilit."
 }

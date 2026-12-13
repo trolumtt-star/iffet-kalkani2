@@ -155,7 +155,8 @@ class AlarmOverlay(
         }
         val steps = when (mode) {
             "urge" -> "1. Kalk, mutfağa git.\n2. Bir su bardağına su doldur.\n3. Aşağıdaki butona bas ve bardağın fotoğrafını çek.\n4. Fotoğraf onaylanınca alarm susacak. Sonra o suyu iç."
-            "seat" -> "Hareket etmeden, OTURDUĞUN YERİN fotoğrafını çek (kendini değil, çevreni).\nTuvalette değilsen alarm susar ve 20 dakika rahat bırakır."
+            "seat" -> "Hareket etmeden, OTURDUĞUN YERİN fotoğrafını çek (kendini değil, çevreni).\nYa da hemen tuvaletten çık: başka odada görününce alarm susar.\nSüre dolduğunda hâlâ tuvaletteysen telefon 10 dakika kilitlenir."
+            "toilet" -> "Hemen tuvaletten çık: başka odada görününce alarm susar.\nYa da mutfağa git ve aşağıdaki butonla mutfağın fotoğrafını çek."
             else -> "1. Kalk, telefonu alıp mutfağa git.\n2. Aşağıdaki butona bas ve mutfağın fotoğrafını çek.\n3. Fotoğraf onaylanınca alarm susacak."
         }
         val btn = when (mode) { "urge" -> "📷  Su bardağının fotoğrafını çek"; "seat" -> "📷  Oturduğun yeri çek"; else -> "📷  Mutfağın fotoğrafını çek" }

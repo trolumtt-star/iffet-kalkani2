@@ -231,6 +231,31 @@ class KalkanService : AccessibilityService() {
     }
 
     /** 60 sn içinde oturduğu yerin fotoğrafını çekmedi: telefon 10 dk kilit. */
+    // --- Alarm çalarken sinyalle konum takibi: tuvaletten çıktıysa alarm susar ---
+    private var leftStreak = 0
+    private val alarmRoomWatch = object : Runnable {
+        override fun run() {
+            val mode = Store.alarmMode(this@KalkanService)
+            if (alarm.isShowing && (mode == "seat" || mode == "toilet") && !inCall) {
+                ToiletWatcher.requestScan(this@KalkanService)
+                val where = Rooms.classify(this@KalkanService, ToiletWatcher.scanMap(this@KalkanService))
+                leftStreak = if (where == Rooms.Where.OTHER) leftStreak + 1 else 0
+                if (leftStreak >= 2) { leftStreak = 0; leftToilet(); }
+            } else leftStreak = 0
+            main.postDelayed(this, 5_000L)
+        }
+    }
+
+    /** Alarm çalarken art arda 2 kez net başka oda görüldü: tuvaletten çıkmış. */
+    private fun leftToilet() {
+        alarm.stop()
+        toilet.reset()
+        Store.setToiletQuiet(this, 20 * 60_000L)
+        reportResolved()
+        main.postDelayed({ shield.show("Tuvaletten çıktın, aferin. 2 dakika ayetlerle sakinleş.") }, 600)
+    }
+
+    /** Süre doldu: hâlâ tuvalette (ya da kararsız) ve fotoğraf çekmedi -> telefon 10 dk kilit. */
     private fun seatTimeout() {
         alarm.stop()
         Store.setAlarmLate(this, false)
@@ -355,6 +380,7 @@ class KalkanService : AccessibilityService() {
         instance = this
         watcher.start()
         main.post(callWatch)
+        main.post(alarmRoomWatch)
         toilet.start()
         // Uygulama kapatılıp açıldıysa ve alarm çalıyorduysa geri gelsin
         if (Store.alarmActive(this)) main.postDelayed({ alarm.show() }, 1000)
@@ -660,6 +686,7 @@ class KalkanService : AccessibilityService() {
         instance = null
         watcher.stop()
         main.removeCallbacks(callWatch)
+        main.removeCallbacks(alarmRoomWatch)
         toilet.stop()
         island.hide()
         val alarmWasOn = Store.alarmActive(this)
