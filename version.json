@@ -1,5 +1,5 @@
 {
-  "versionCode": 28,
-  "versionName": "5.6",
-  "notes": "Fotoğraf kontrolü düzeltildi: cevap okuma, süre sıfırlanmaz, donma giderildi, red nedeni görünür."
+  "versionCode": 29,
+  "versionName": "5.7",
+  "notes": "Gemini kontrol edemezse fotoğraf odaların referans fotoğraflarıyla telefonda karşılaştırılır."
 }
