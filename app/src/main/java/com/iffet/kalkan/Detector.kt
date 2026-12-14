@@ -180,7 +180,9 @@ object Detector {
         "netflix.com", "crunchyroll.com", "myanimelist.net", "spotify.com", "bing.com",
         "duckduckgo.com", "yandex.com", "yandex.com.tr", "amazon.com.tr", "linkedin.com",
         "vapi.ai", "supabase.com", "vercel.com", "aistudio.google.com",
-        "world-chaos-geopolitics.onrender.com"
+        "world-chaos-geopolitics.onrender.com",
+        // Discord web: uygulamada olduğu gibi engellenmez; ekran polisi yine 5 dk'da bir bakar
+        "discord.com", "discordapp.com", "discord.gg", "discordapp.net", "discord.media"
     )
 
     /** Adres çubuğundaki yazıdan alan adını çıkarır. Arama sorgusuysa null döner. */

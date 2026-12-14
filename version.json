@@ -1,5 +1,5 @@
 {
-  "versionCode": 30,
-  "versionName": "5.8",
-  "notes": "Alarm çalarken tuvaletten çıkıp başka odada görünürsen alarm susar (2 dk ayet). Süre dolunca hâlâ tuvaletteysen 10 dk kilit."
+  "versionCode": 31,
+  "versionName": "5.9",
+  "notes": "discord.com artık yanlışlıkla engellenmiyor (ekran polisi bakmaya devam eder)."
 }
