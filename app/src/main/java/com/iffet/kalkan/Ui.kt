@@ -116,7 +116,7 @@ fun View.setChip(on: Boolean) {
 fun fmtLong(ms: Long): String {
     val s = (ms + 999) / 1000
     val hh = s / 3600; val mm = (s % 3600) / 60; val ss = s % 60
-    return if (hh > 0) "%d sa %02d dk %02d sn".format(hh, mm, ss) else "%02d dk %02d sn".format(mm, ss)
+    return if (hh > 0) "%d saat %02d dk".format(hh, mm) else "%02d dk %02d sn".format(mm, ss)
 }
 
 fun fmt(ms: Long): String {

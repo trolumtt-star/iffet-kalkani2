@@ -4,7 +4,8 @@ import android.content.Context
 
 /** Tüm ayarlar ve zamanlayıcılar. Zamanlar "başlangıç anı" olarak saklanır, yani uygulama kapansa da süre işler. */
 object Store {
-    const val WAIT_MS = 30 * 60_000L        // kalkanı tamamen açmak için bekleme: 30 dakika
+    const val WAIT_MS = 24 * 3_600_000L     // kalkanı tamamen açmak için bekleme: 1 gün
+    const val WAIT_USB_MS = 3_600_000L      // telefon bilgisayara USB ile bağlıyken: 1 saat
     const val OPEN_MS = 30 * 60_000L        // bekleme bitince kilidin açık kaldığı süre
     const val TYPE_BAN_MS = 2 * 60_000L     // +18 yazınca uygulama yasağı
     const val SITE_BAN_MS = 5 * 60_000L     // +18 site açınca tarayıcı yasağı
@@ -107,29 +108,49 @@ object Store {
             .apply()
     }
 
-    // --- 30 dakikalık tam kilit ---
+    // --- Tam kilit: 1 gün (USB ile bilgisayara bağlıyken 1 saat) ---
     private fun req(c: Context) = p(c).getLong("unlock_req", 0L)
+    private fun openAt(c: Context) = p(c).getLong("unlock_open_at", 0L)
+
+    /** Telefon şu an bilgisayara USB ile bağlı mı? (Şarj adaptörü sayılmaz.) */
+    fun usbConnected(c: Context): Boolean = try {
+        val i = c.applicationContext.registerReceiver(null,
+            android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+        i?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) == android.os.BatteryManager.BATTERY_PLUGGED_USB
+    } catch (_: Exception) { false }
+
+    fun requiredWaitMs(c: Context) = if (usbConnected(c)) WAIT_USB_MS else WAIT_MS
 
     fun requestUnlock(c: Context) {
-        if (pendingMsLeft(c) > 0 || openMsLeft(c) > 0) return
-        p(c).edit().putLong("unlock_req", TrustedClock.now(c)).apply()
+        if (req(c) != 0L) return
+        p(c).edit().putLong("unlock_req", TrustedClock.now(c)).remove("unlock_open_at").apply()
     }
 
-    fun relock(c: Context) = p(c).edit().remove("unlock_req").apply()
+    fun relock(c: Context) = p(c).edit().remove("unlock_req").remove("unlock_open_at").apply()
 
+    /** Bekleme ne kadar kaldı (USB bağlıysa 1 saate göre). */
     fun pendingMsLeft(c: Context): Long {
-        val r = req(c); if (r == 0L) return 0
+        val r = req(c); if (r == 0L || openAt(c) != 0L) return 0
         val t = TrustedClock.now(c) - r
-        return if (t in 0 until WAIT_MS) WAIT_MS - t else 0
+        return (requiredWaitMs(c) - t).coerceAtLeast(0)
     }
 
+    /** Bekleme bittiyse kilit 30 dk açılır; bitince istek kendiliğinden silinir. */
     fun openMsLeft(c: Context): Long {
         val r = req(c); if (r == 0L) return 0
-        val t = TrustedClock.now(c) - r
-        return if (t in WAIT_MS until WAIT_MS + OPEN_MS) WAIT_MS + OPEN_MS - t else 0
+        val now = TrustedClock.now(c)
+        var o = openAt(c)
+        if (o == 0L) {
+            if (now - r < requiredWaitMs(c)) return 0
+            o = now
+            p(c).edit().putLong("unlock_open_at", o).apply()
+        }
+        val left = o + OPEN_MS - now
+        if (left <= 0) { relock(c); return 0 }
+        return left
     }
 
-    /** Kurulum bitmediyse her şey açık; bittiyse sadece 48 saat beklemeden (ya da arkadaş şifresinden) sonra açık. */
+    /** Kurulum bitmediyse her şey açık; bittiyse sadece 1 gün (USB'de 1 saat) bekledikten sonra 30 dk açık. */
     fun isUnlocked(c: Context) = !setupDone(c) || openMsLeft(c) > 0 || Remote.paused(c)
 
     /**

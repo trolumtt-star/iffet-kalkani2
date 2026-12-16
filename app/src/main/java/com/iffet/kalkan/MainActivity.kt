@@ -185,7 +185,7 @@ class MainActivity : Activity() {
                 Store.finishSetup(this@MainActivity)
                 Toast.makeText(this@MainActivity, "Kilitlendi. Bismillah, yolun açık olsun.", Toast.LENGTH_LONG).show()
             }.apply { setTypeface(typeface, Typeface.BOLD) }
-            unlockBtn = button("Kalkanı tamamen açma isteği (30 dk)", C.GREY) { askUnlock() }
+            unlockBtn = button("Kalkanı tamamen açma isteği (1 gün · USB'de 1 saat)", C.GREY) { askUnlock() }
             relockBtn = button("Vazgeçtim, kilitli kalsın", C.GREEN) { Store.relock(this@MainActivity) }
             addView(finishBtn); addView(unlockBtn); addView(relockBtn)
 
@@ -317,7 +317,7 @@ class MainActivity : Activity() {
                     save()
                     Toast.makeText(this@MainActivity, "Kaydedildi", Toast.LENGTH_SHORT).show()
                 } else {
-                    Toast.makeText(this@MainActivity, "Kilitliyken sadece ekleme yapabilirsin (anahtar, kelime). Silmek/değiştirmek için acil şifre ya da 30 dk bekleme gerekiyor.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "Kilitliyken sadece ekleme yapabilirsin (anahtar, kelime). Silmek/değiştirmek için acil şifre ya da 1 günlük bekleme gerekiyor.", Toast.LENGTH_LONG).show()
                 }
             }
             addView(saveBtn)
@@ -348,7 +348,7 @@ class MainActivity : Activity() {
     /** 1) İsim ve "tuvalet mi" sor. */
     private fun addRoomStart() {
         if (!canEditRooms()) {
-            Toast.makeText(this, "Oda eklemek/silmek için acil şifre ya da 30 dk bekleme gerekiyor.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Oda eklemek/silmek için acil şifre ya da 1 günlük bekleme gerekiyor.", Toast.LENGTH_LONG).show()
             return
         }
         if (!ToiletWatcher.hasLocationPermission(this)) {
@@ -481,7 +481,7 @@ class MainActivity : Activity() {
                     background = rounded(0x22C9534F, 50)
                     setOnClickListener {
                         if (!canEditRooms()) {
-                            Toast.makeText(this@MainActivity, "Silmek için acil şifre ya da 30 dk bekleme gerekiyor.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this@MainActivity, "Silmek için acil şifre ya da 1 günlük bekleme gerekiyor.", Toast.LENGTH_LONG).show()
                         } else {
                             Rooms.remove(this@MainActivity, room.id); roomsShown = ""; refresh()
                         }
@@ -512,7 +512,7 @@ class MainActivity : Activity() {
     private fun saveFamily() {
         val n = famNumIn.text.toString(); val nm = famNameIn.text.toString(); val t = famMsgIn.text.toString()
         if (!Store.isUnlocked(this) && !Store.familyIsStricter(this, n, nm, t)) {
-            Toast.makeText(this, "Kilitliyken sadece numara ekleyebilirsin. Silmek/değiştirmek için 30 dk bekleme gerekiyor (acil şifre bunu açmaz).", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Kilitliyken sadece numara ekleyebilirsin. Silmek/değiştirmek için 1 günlük bekleme gerekiyor (acil şifre bunu açmaz).", Toast.LENGTH_LONG).show()
             return
         }
         Store.saveFamily(this, n, nm, t)
@@ -524,12 +524,12 @@ class MainActivity : Activity() {
     private fun askUnlock() {
         AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Kalkanı gevşetmek istiyor musun?")
-            .setMessage("30 dakika sonra kalkan 30 dakikalığına tamamen açılacak." +
+            .setMessage("1 gün sonra kalkan 30 dakikalığına tamamen açılacak. Telefon bilgisayara USB ile bağlıysa 1 saat yeter." +
                 (if (Store.familyNumbers(this).isNotEmpty()) "\n\nAilene bu istek hakkında SMS gidecek." else "") +
                 "\n\nBu kararı dürtü anında veriyorsan vazgeç. “Kim Allah'tan sakınırsa Allah ona bir çıkış yolu açar.” (Talak, 2)")
             .setPositiveButton("Başlat") { _, _ ->
                 Store.requestUnlock(this)
-                FamilyAlert.important(this, "kalkanı kapatmak için 30 dakikalık bekleme başlattı")
+                FamilyAlert.important(this, "kalkanı kapatmak için 1 günlük bekleme başlattı")
                 refresh()
             }
             .setNegativeButton("Vazgeçtim", null)
@@ -710,7 +710,7 @@ class MainActivity : Activity() {
             resetBtn.visibility = View.GONE
             lockIcon.text = "🛠️"
             lockTitle.text = "Kurulum"
-            lockText.text = "İki izni aç, ayarları yap ve kilitle. Kilitledikten sonra kalkanı tamamen açmak için 30 dk beklemen gerekecek. Sıkılaştırmak (anahtar, kelime, aile numarası eklemek) her zaman serbest."
+            lockText.text = "İki izni aç, ayarları yap ve kilitle. Kilitledikten sonra kalkanı tamamen açmak için 1 gün (USB ile bilgisayara bağlıyken 1 saat) beklemen gerekecek. Sıkılaştırmak (anahtar, kelime, aile numarası eklemek) her zaman serbest."
             finishBtn.visibility = View.VISIBLE
             finishBtn.isEnabled = a11y && adm
             finishBtn.alpha = if (a11y && adm) 1f else 0.45f
@@ -732,7 +732,8 @@ class MainActivity : Activity() {
         when {
             pending > 0 -> {
                 lockIcon.text = "⏳"; lockTitle.text = fmtLong(pending)
-                lockText.text = "Bitince 30 dakika boyunca kalkanı gevşetebilirsin. Dürtü geçtiyse vazgeç, hiçbir şey kaybetmezsin."
+                lockText.text = (if (Store.usbConnected(this)) "USB bağlı: 1 saat kuralı geçerli. " else "Süre 1 gün (bilgisayara USB ile bağlarsan 1 saat). ") +
+                    "Bitince 30 dakika boyunca kalkanı gevşetebilirsin. Dürtü geçtiyse vazgeç, hiçbir şey kaybetmezsin."
             }
             open > 0 -> {
                 lockIcon.text = "🔓"; lockTitle.text = "Açık: ${fmtLong(open)}"
@@ -742,7 +743,7 @@ class MainActivity : Activity() {
                 lockIcon.text = "🔒"; lockTitle.text = "Kilitli"
                 lockText.text = if (Store.settingsOpenMsLeft(this) > 0)
                     "Acil şifreyle ayarlar açık (${fmtLong(Store.settingsOpenMsLeft(this))}). Kalkan çalışmaya devam ediyor."
-                    else "Kalkanı tamamen açmak 30 dk bekleme ister ve ailene haber gider. Ekleme yapmak serbest."
+                    else "Kalkanı tamamen açmak 1 gün bekleme ister (USB ile bilgisayara bağlıyken 1 saat) ve ailene haber gider. Ekleme yapmak serbest."
             }
         }
         val busy = pending > 0 || open > 0

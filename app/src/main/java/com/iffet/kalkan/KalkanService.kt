@@ -499,7 +499,7 @@ class KalkanService : AccessibilityService() {
             if (screenMentionsUs() && !selfUpdateScreen(pkg)) {
                 performGlobalAction(GLOBAL_ACTION_BACK)
                 performGlobalAction(GLOBAL_ACTION_HOME)
-                toast("Kalkan kilitli. Kapatmak için uygulamadan 30 dk bekleme başlatman gerekiyor.")
+                toast("Kalkan kilitli. Kapatmak için uygulamadan 1 günlük bekleme başlatman gerekiyor.")
                 return
             }
         }
