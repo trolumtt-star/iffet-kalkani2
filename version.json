@@ -1,5 +1,5 @@
 {
-  "versionCode": 32,
-  "versionName": "6.0",
-  "notes": "Kilit açma süresi 1 gün (telefon bilgisayara USB ile bağlıyken 1 saat)."
+  "versionCode": 33,
+  "versionName": "6.1",
+  "notes": "Yürüyüş molası: aktif saatlerde 10 dk da bir 2 dk yürüme, adımlar sayılır."
 }

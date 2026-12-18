@@ -65,6 +65,15 @@ object Store {
     fun toiletQuietUntil(c: Context) = p(c).getLong("toilet_quiet", 0L)
     fun setToiletQuiet(c: Context, ms: Long) = p(c).edit().putLong("toilet_quiet", TrustedClock.now(c) + ms).apply()
 
+    // --- Yürüyüş molası ---
+    fun walkEnabled(c: Context) = p(c).getBoolean("walk_on", false)
+    fun setWalkEnabled(c: Context, on: Boolean) = p(c).edit().putBoolean("walk_on", on).apply()
+    fun walkStart(c: Context) = p(c).getInt("walk_start", 9)   // saat
+    fun walkEnd(c: Context) = p(c).getInt("walk_end", 1)
+    fun setWalkHours(c: Context, s: Int, e: Int) = p(c).edit().putInt("walk_start", s).putInt("walk_end", e).apply()
+    fun walksToday(c: Context) = p(c).getInt("walks_${dayKey(c)}", 0)
+    fun addWalk(c: Context) = p(c).edit().putInt("walks_${dayKey(c)}", walksToday(c) + 1).apply()
+
     // --- Ekran polisi ---
     fun watchEnabled(c: Context) = p(c).getBoolean("watch_enabled", true)
     fun setWatchEnabled(c: Context, on: Boolean) = p(c).edit().putBoolean("watch_enabled", on).apply()

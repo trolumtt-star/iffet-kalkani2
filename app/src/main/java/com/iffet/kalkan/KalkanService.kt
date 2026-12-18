@@ -199,6 +199,8 @@ class KalkanService : AccessibilityService() {
         }
     }
 
+    private val walk by lazy { WalkCoach(this) { inCall || alarm.isShowing || shield.isShowing } }
+
     private val shield by lazy { ShieldOverlay(this) }
     private val alarm by lazy {
         AlarmOverlay(this, onSeatTimeout = { seatTimeout() }, onLate = { mode ->
@@ -334,6 +336,7 @@ class KalkanService : AccessibilityService() {
                 if (shield.isShowing) shield.setHiddenForCall(now)
                 if (alarm.isShowing) alarm.setHidden(now, forCall = true)
                 if (now) { island.hide(); counter.hide() }
+                walk.setHidden(now)
             }
             main.postDelayed(this, 700)
         }
@@ -381,6 +384,7 @@ class KalkanService : AccessibilityService() {
         watcher.start()
         main.post(callWatch)
         main.post(alarmRoomWatch)
+        walk.start()
         toilet.start()
         // Uygulama kapatılıp açıldıysa ve alarm çalıyorduysa geri gelsin
         if (Store.alarmActive(this)) main.postDelayed({ alarm.show() }, 1000)
@@ -687,6 +691,7 @@ class KalkanService : AccessibilityService() {
         watcher.stop()
         main.removeCallbacks(callWatch)
         main.removeCallbacks(alarmRoomWatch)
+        walk.stop()
         toilet.stop()
         island.hide()
         val alarmWasOn = Store.alarmActive(this)

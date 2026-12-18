@@ -49,6 +49,10 @@ class MainActivity : Activity() {
     private lateinit var scrollInfo: TextView
     private lateinit var watchInfo: TextView
     private lateinit var urgeInfo: TextView
+    private lateinit var walkSwitch: Switch
+    private lateinit var walkStartIn: EditText
+    private lateinit var walkEndIn: EditText
+    private lateinit var walkInfo: TextView
     private lateinit var toiletSwitch: Switch
     private lateinit var toiletInfo: TextView
     private lateinit var roomsBox: LinearLayout
@@ -227,6 +231,44 @@ class MainActivity : Activity() {
             urgeInfo = text("", 14f); addView(urgeInfo)
             addView(text("Telegram, X (Twitter) ve gizli sekme her zaman engelli.", 13f, color = C.MUTED).apply {
                 setPadding(0, dp(10), 0, 0)
+            })
+        })
+
+        // --- Yürüyüş molası ---
+        col.addView(card().apply {
+            addView(label("Yürüyüş molası"))
+            addView(text("Aktif saatlerde her 10 dakikada bir telefon uyarır: telefonu yanına al, evin içinde 2 dakika yürü. Adımlar sayılır, 2 dakika yürüyene kadar ekran kapanmaz. Ekran kapalıyken de ses ve titreşimle uyarır.", 13f, color = C.MUTED))
+            walkSwitch = Switch(this@MainActivity).apply {
+                text = "Yürüyüş molası"
+                textSize = 15f; setTextColor(C.TEXT); setPadding(0, dp(10), 0, dp(4))
+                isChecked = Store.walkEnabled(this@MainActivity)
+                setOnCheckedChangeListener { _, on ->
+                    Store.setWalkEnabled(this@MainActivity, on)
+                    if (on && !WalkCoach.hasPermission(this@MainActivity) && android.os.Build.VERSION.SDK_INT >= 29)
+                        requestPermissions(arrayOf(android.Manifest.permission.ACTIVITY_RECOGNITION), 10)
+                }
+            }
+            addView(walkSwitch)
+            addView(text("Aktif saatler (başlangıç – bitiş, 0-23)", 13f, true, C.GOLD_SOFT).apply { setPadding(0, dp(8), 0, 0) })
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                walkStartIn = input("9", Store.walkStart(this@MainActivity).toString(), 1, InputType.TYPE_CLASS_NUMBER)
+                    .apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) } }
+                walkEndIn = input("1", Store.walkEnd(this@MainActivity).toString(), 1, InputType.TYPE_CLASS_NUMBER)
+                    .apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+                addView(walkStartIn); addView(walkEndIn)
+            })
+            walkInfo = text("", 14f, color = C.GOLD_SOFT); addView(walkInfo)
+            addView(button("Saatleri kaydet", C.GREY) {
+                val s = walkStartIn.text.toString().toIntOrNull()?.coerceIn(0, 23)
+                val e = walkEndIn.text.toString().toIntOrNull()?.coerceIn(0, 23)
+                if (s == null || e == null) return@button
+                if (Store.walkEnabled(this@MainActivity) && !Store.isSettingsUnlocked(this@MainActivity)) {
+                    Toast.makeText(this@MainActivity, "Saatleri değiştirmek için acil şifre gerekiyor.", Toast.LENGTH_LONG).show()
+                    return@button
+                }
+                Store.setWalkHours(this@MainActivity, s, e)
+                Toast.makeText(this@MainActivity, "Kaydedildi: $s:00 – $e:00", Toast.LENGTH_SHORT).show()
             })
         })
 
@@ -605,6 +647,16 @@ class MainActivity : Activity() {
         adminRow.setChip(adm)
         a11yBtn.visibility = if (a11y) View.GONE else View.VISIBLE
         adminBtn.visibility = if (adm) View.GONE else View.VISIBLE
+
+        // Yürüyüş molası (kapatmak tam kilit açma ister, açmak serbest)
+        walkSwitch.isEnabled = unlocked || !walkSwitch.isChecked
+        walkSwitch.alpha = if (walkSwitch.isEnabled) 1f else 0.6f
+        walkInfo.text = when {
+            !Store.walkEnabled(this) -> ""
+            !WalkCoach.hasPermission(this) -> "⚠️ Fiziksel aktivite izni yok. Anahtarı kapatıp açarak izin ver."
+            else -> "Bugün ${Store.walksToday(this)} kez yürüdün. " +
+                (if (WalkCoach.inActiveHours(this)) "Şu an aktif." else "Şu an aktif saat dışında.")
+        }
 
         // Tuvalet kontrolü durumu (kapatmak tam kilit açma ister, açmak serbest)
         toiletSwitch.isEnabled = unlocked || !toiletSwitch.isChecked
