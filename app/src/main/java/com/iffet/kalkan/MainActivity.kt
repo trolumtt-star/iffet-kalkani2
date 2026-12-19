@@ -275,7 +275,7 @@ class MainActivity : Activity() {
         // --- Tuvalet kontrolü ---
         col.addView(card().apply {
             addView(label("Tuvalet kontrolü ve odalar"))
-            addView(text("Tuvalete yakın SABİT duran bir telefonun hotspot'unu aç (bağlanmana gerek yok). Her odanın İÇİNDEyken \"Oda ekle\"ye bas: adını yaz, kıpırdamadan 6 sn bekle (bütün ağlar kaydedilir), odanın fotoğrafını çek. Telefonu kullanırken 1 dakika tuvalette kalırsan alarm çalar: oturduğun yeri çekersin, odaların fotoğraflarıyla karşılaştırılır. Tuvaletse mutfağa gönderir; 60 sn içinde çekmezsen telefon 10 dakika kilitlenir.", 13f, color = C.MUTED))
+            addView(text("Tuvalete yakın SABİT duran bir telefonun hotspot'unu aç (bağlanmana gerek yok). Her odanın İÇİNDEyken \"Oda ekle\"ye bas: adını yaz, kıpırdamadan 6 sn bekle (bütün ağlar kaydedilir), odanın fotoğrafını çek. Telefonu kullanırken 3 dakika tuvalette kalırsan alarm çalar: oturduğun yeri çekersin, odaların fotoğraflarıyla karşılaştırılır. Tuvaletse mutfağa gönderir; 60 sn içinde çekmezsen telefon 10 dakika kilitlenir.", 13f, color = C.MUTED))
             toiletSwitch = Switch(this@MainActivity).apply {
                 text = "Tuvalet kontrolü"
                 textSize = 15f; setTextColor(C.TEXT); setPadding(0, dp(10), 0, dp(4))
@@ -672,7 +672,7 @@ class MainActivity : Activity() {
                 val inT = Rooms.inToilet(this, scan)
                 val best = ranked.firstOrNull()
                 val decision = when {
-                    inT -> "TUVALET (2. kez görülünce 1 dk sayaç başlar)"
+                    inT -> "TUVALET (2. kez görülünce 3 dk sayaç başlar)"
                     best?.first?.toilet == true -> "kararsız, fark az (alarm yok)"
                     else -> "${best?.first?.name ?: "?"} (alarm yok)"
                 }

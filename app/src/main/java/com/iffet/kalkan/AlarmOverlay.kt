@@ -149,7 +149,7 @@ class AlarmOverlay(
         val title = when (mode) { "urge" -> "DÜRTÜ ALARMI"; "seat" -> "TUVALETTE MİSİN?"; "toilet" -> "ÇIK TUVALETTEN"; else -> "YAKALANDIN" }
         val sub = when (mode) {
             "urge" -> "Dürtün olduğunu söyledin. Helal olsun, şimdi kalk."
-            "seat" -> "1 dakikadır tuvalet bölgesindesin."
+            "seat" -> "3 dakikadır tuvalet bölgesindesin."
             "toilet" -> "Fotoğraf tuvaleti gösteriyor. Hemen kalk."
             else -> "Polis ekranında kışkırtıcı bir şey gördü."
         }

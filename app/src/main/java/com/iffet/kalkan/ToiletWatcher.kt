@@ -25,7 +25,7 @@ class ToiletWatcher(
     private val onNearTooLong: () -> Unit
 ) {
     companion object {
-        const val NEAR_MS = 60_000L
+        const val NEAR_MS = 3 * 60_000L   // tuvalette 3 dk
         const val MARGIN_DBM = 6
         private const val LOOP_MS = 12_000L
 

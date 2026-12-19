@@ -1,5 +1,5 @@
 {
-  "versionCode": 33,
-  "versionName": "6.1",
-  "notes": "Yürüyüş molası: aktif saatlerde 10 dk da bir 2 dk yürüme, adımlar sayılır."
+  "versionCode": 34,
+  "versionName": "6.2",
+  "notes": "Tuvalet süresi 3 dakikaya çıktı."
 }
