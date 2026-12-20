@@ -1,5 +1,5 @@
 {
-  "versionCode": 41,
-  "versionName": "6.9",
-  "notes": "Yürüyüş molası: ekran kapalıyken müzik çalıyorsa gelmez; açık uygulama doğru algılanır."
+  "versionCode": 42,
+  "versionName": "7.0",
+  "notes": "Yürüyüş ekranında algılanan uygulama, ana ekranda sürüm numarası görünür."
 }

@@ -369,6 +369,9 @@ class MainActivity : Activity() {
             addView(saveBtn)
         })
 
+        col.addView(text("İffet Kalkanı sürüm " + try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "?" },
+            12f, color = C.MUTED).apply { gravity = Gravity.CENTER; setPadding(0, dp(24), 0, 0) })
+
         setContentView(ScrollView(this).apply {
             background = gradientBg()
             addView(col)

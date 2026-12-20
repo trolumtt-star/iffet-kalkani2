@@ -34,8 +34,10 @@ import kotlin.math.sqrt
  */
 class WalkCoach(
     private val svc: AccessibilityService,
-    /** Şu an araya girmemeli mi (arama, alarm, ayet ekranı). */
-    private val busy: () -> Boolean
+    /** Şu an araya girmemeli mi (arama, alarm, ayet ekranı, muaf uygulama). */
+    private val busy: () -> Boolean,
+    /** Yürüyüş başladığında hangi uygulamada sanıldı (ekranda gösterilir). */
+    private val where: () -> String = { "?" }
 ) : SensorEventListener {
     companion object {
         const val INTERVAL_MS = 10 * 60_000L
@@ -195,6 +197,9 @@ class WalkCoach(
             col.addView(bar)
             col.addView(text("“Allah hiç kimseye gücünün yetmeyeceği bir yük yüklemez.” — Bakara, 286", 14f, color = C.MUTED).apply {
                 gravity = Gravity.CENTER; setPadding(0, dp(28), 0, 0); setTypeface(Typeface.SERIF, Typeface.ITALIC)
+            })
+            col.addView(text("Algılanan: ${where()}", 11f, color = 0x66FFFFFF).apply {
+                gravity = Gravity.CENTER; setPadding(0, dp(16), 0, 0)
             })
             FrameLayout(this).apply {
                 background = gradientBg()

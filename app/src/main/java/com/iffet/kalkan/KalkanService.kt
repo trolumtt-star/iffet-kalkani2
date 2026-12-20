@@ -199,7 +199,12 @@ class KalkanService : AccessibilityService() {
         }
     }
 
-    private val walk by lazy { WalkCoach(this) { inCall || alarm.isShowing || shield.isShowing || watchingAnime() } }
+    private val walk by lazy {
+        WalkCoach(this, busy = { inCall || alarm.isShowing || shield.isShowing || watchingAnime() },
+            where = { lastSeenApp })
+    }
+    /** Yürüyüş ekranında göstermek için: muafiyet kontrolünde görülen uygulama. */
+    @Volatile private var lastSeenApp = "?"
 
     // --- Yürüyüş molasının araya GİRMEDİĞİ yerler (engeller ve polis buralarda da çalışır) ---
     private val walkFreeApps = setOf(
@@ -229,10 +234,12 @@ class KalkanService : AccessibilityService() {
         val power = getSystemService(android.os.PowerManager::class.java)
         if (power?.isInteractive != true) {
             // Ekran kapalı: müzik/ses çalıyorsa (TikTok'ta müzik, anime sesi) yürüyüş gelmez; sessizce yatıyorsan gelir
+            lastSeenApp = "ekran kapalı"
             return try { audioMgr.isMusicActive } catch (_: Exception) { false }
         }
         val root = appWindowRoot() ?: try { rootInActiveWindow } catch (_: Exception) { null }
         val pkg = root?.packageName?.toString() ?: foregroundPkg ?: return false
+        lastSeenApp = pkg
         if (pkg in walkFreeApps) return true
         if (pkg.startsWith("org.chromium.webapk")) return true            // ana ekrana eklenmiş web uygulaması
         if (pkg !in browsers || root == null) return false
