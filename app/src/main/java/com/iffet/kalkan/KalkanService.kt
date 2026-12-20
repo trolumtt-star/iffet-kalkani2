@@ -215,7 +215,10 @@ class KalkanService : AccessibilityService() {
         "com.crunchyroll.crunchyroid",
         // Yapay zeka araçları
         "com.anthropic.claude", "com.openai.chatgpt", "com.google.android.apps.bard", "com.microsoft.copilot",
-        "ai.perplexity.app.android", "com.deepseek.chat", "ai.x.grok", "com.google.android.apps.googleassistant"
+        "ai.perplexity.app.android", "com.deepseek.chat", "ai.x.grok", "com.google.android.apps.googleassistant",
+        // Gemini çoğu telefonda Google uygulamasının içinde açılır
+        "com.google.android.googlequicksearchbox", "com.google.android.apps.gemini",
+        "com.microsoft.bing", "com.mistral.chat", "ai.character.app", "com.qwen.chat"
     )
     private val walkFreeSites = listOf(
         "youtube.com", "youtu.be", "tiktok.com",

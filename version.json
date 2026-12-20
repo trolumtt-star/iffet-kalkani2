@@ -1,5 +1,5 @@
 {
-  "versionCode": 42,
-  "versionName": "7.0",
-  "notes": "Yürüyüş ekranında algılanan uygulama, ana ekranda sürüm numarası görünür."
+  "versionCode": 43,
+  "versionName": "7.1",
+  "notes": "Gemini (Google uygulaması içinde) ve diğer yapay zeka uygulamalarında yürüyüş molası gelmez."
 }
