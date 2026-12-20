@@ -1,5 +1,5 @@
 {
-  "versionCode": 40,
-  "versionName": "6.8",
-  "notes": "Yürüyüş molası TikTok, YouTube, ana ekrana eklenen web uygulamaları (Animecix), anime siteleri ve yapay zeka araçlarında araya girmez."
+  "versionCode": 41,
+  "versionName": "6.9",
+  "notes": "Yürüyüş molası: ekran kapalıyken müzik çalıyorsa gelmez; açık uygulama doğru algılanır."
 }

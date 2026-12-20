@@ -219,15 +219,23 @@ class KalkanService : AccessibilityService() {
         "perplexity.ai", "deepseek.com", "grok.com", "poe.com"
     )
 
+    /** O an ekranda gerçekten açık olan uygulama penceresi (klavye, bildirim vb. değil). */
+    private fun appWindowRoot(): AccessibilityNodeInfo? = try {
+        val apps = windows.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+        (apps.firstOrNull { it.isFocused } ?: apps.firstOrNull { it.isActive } ?: apps.firstOrNull())?.root
+    } catch (_: Exception) { null }
+
     private fun watchingAnime(): Boolean {
-        // Ekran kapalıysa muafiyet yok: telefonu bırakıp yatıyorsan yürüyüş yine gelir
         val power = getSystemService(android.os.PowerManager::class.java)
-        if (power?.isInteractive != true) return false
-        val pkg = foregroundPkg ?: return false
+        if (power?.isInteractive != true) {
+            // Ekran kapalı: müzik/ses çalıyorsa (TikTok'ta müzik, anime sesi) yürüyüş gelmez; sessizce yatıyorsan gelir
+            return try { audioMgr.isMusicActive } catch (_: Exception) { false }
+        }
+        val root = appWindowRoot() ?: try { rootInActiveWindow } catch (_: Exception) { null }
+        val pkg = root?.packageName?.toString() ?: foregroundPkg ?: return false
         if (pkg in walkFreeApps) return true
         if (pkg.startsWith("org.chromium.webapk")) return true            // ana ekrana eklenmiş web uygulaması
-        if (pkg !in browsers) return false
-        val root = try { rootInActiveWindow } catch (_: Exception) { null } ?: return false
+        if (pkg !in browsers || root == null) return false
         val bar = browsers[pkg]?.firstNotNullOfOrNull { id -> root.findAccessibilityNodeInfosByViewId(id).firstOrNull() }
         if (bar == null) return true                                     // adres çubuğu yok = ana ekrana eklenmiş web uygulaması
         val domain = bar.text?.toString()?.let { Detector.domainOf(it) } ?: return false
