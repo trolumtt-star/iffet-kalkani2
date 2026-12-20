@@ -199,7 +199,21 @@ class KalkanService : AccessibilityService() {
         }
     }
 
-    private val walk by lazy { WalkCoach(this) { inCall || alarm.isShowing || shield.isShowing } }
+    private val walk by lazy { WalkCoach(this) { inCall || alarm.isShowing || shield.isShowing || watchingAnime() } }
+
+    // --- Anime izlerken yürüyüş molası araya girmez (engeller ve polis çalışmaya devam eder) ---
+    private val animeApps = setOf("com.crunchyroll.crunchyroid")
+    private val animeWords = listOf("animecix", "turkanime", "tranime", "anizm", "crunchyroll", "openani")
+
+    private fun watchingAnime(): Boolean {
+        val pkg = foregroundPkg ?: return false
+        if (pkg in animeApps) return true
+        if (pkg !in browsers && !pkg.startsWith("org.chromium.webapk")) return false
+        lastDomain?.let { d -> if (animeWords.any { d.contains(it) }) return true }
+        val root = try { rootInActiveWindow } catch (_: Exception) { null } ?: return false
+        val title = webTitle(root)?.let { Detector.normalize(it) } ?: return false
+        return animeWords.any { title.contains(it) }
+    }
 
     private val shield by lazy { ShieldOverlay(this) }
     private val alarm by lazy {
