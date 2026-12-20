@@ -244,6 +244,8 @@ class KalkanService : AccessibilityService() {
         val pkg = root?.packageName?.toString() ?: foregroundPkg ?: return false
         lastSeenApp = pkg
         if (pkg in walkFreeApps) return true
+        // Ana ekran: kurcalıyorsan gelmez; 2 dakika hiç dokunmadan bekliyorsa gelir
+        if (pkg in homePkgs) return android.os.SystemClock.elapsedRealtime() - lastTouch < 120_000L
         if (pkg.startsWith("org.chromium.webapk")) return true            // ana ekrana eklenmiş web uygulaması
         if (pkg !in browsers || root == null) return false
         val bar = browsers[pkg]?.firstNotNullOfOrNull { id -> root.findAccessibilityNodeInfosByViewId(id).firstOrNull() }

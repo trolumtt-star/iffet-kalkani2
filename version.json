@@ -1,5 +1,5 @@
 {
-  "versionCode": 43,
-  "versionName": "7.1",
-  "notes": "Gemini (Google uygulaması içinde) ve diğer yapay zeka uygulamalarında yürüyüş molası gelmez."
+  "versionCode": 44,
+  "versionName": "7.2",
+  "notes": "Ana ekranda kurcalarken yürüyüş gelmez; 2 dk dokunulmazsa gelir."
 }
