@@ -201,19 +201,34 @@ class KalkanService : AccessibilityService() {
 
     private val walk by lazy { WalkCoach(this) { inCall || alarm.isShowing || shield.isShowing || watchingAnime() } }
 
-    // --- Anime izlerken yürüyüş molası araya girmez (engeller ve polis çalışmaya devam eder) ---
-    // Claude da: sohbet ederken yürüyüş araya girmesin
-    private val animeApps = setOf("com.crunchyroll.crunchyroid", "com.anthropic.claude")
-    private val animeWords = listOf("animecix", "turkanime", "tranime", "anizm", "crunchyroll", "openani", "claude.ai", "claude")
+    // --- Yürüyüş molasının araya GİRMEDİĞİ yerler (engeller ve polis buralarda da çalışır) ---
+    private val walkFreeApps = setOf(
+        // TikTok, YouTube
+        "com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.zhiliaoapp.musically.go", "com.ss.android.ugc.aweme",
+        "com.google.android.youtube", "com.google.android.apps.youtube.music",
+        // Anime
+        "com.crunchyroll.crunchyroid",
+        // Yapay zeka araçları
+        "com.anthropic.claude", "com.openai.chatgpt", "com.google.android.apps.bard", "com.microsoft.copilot",
+        "ai.perplexity.app.android", "com.deepseek.chat", "ai.x.grok", "com.google.android.apps.googleassistant"
+    )
+    private val walkFreeSites = listOf(
+        "youtube.com", "youtu.be", "tiktok.com",
+        "animecix", "turkanime", "tranime", "anizm", "crunchyroll", "openani",
+        "claude.ai", "chatgpt.com", "openai.com", "gemini.google.com", "aistudio.google.com", "copilot.microsoft.com",
+        "perplexity.ai", "deepseek.com", "grok.com", "poe.com"
+    )
 
     private fun watchingAnime(): Boolean {
         val pkg = foregroundPkg ?: return false
-        if (pkg in animeApps) return true
-        if (pkg !in browsers && !pkg.startsWith("org.chromium.webapk")) return false
-        lastDomain?.let { d -> if (animeWords.any { d.contains(it) }) return true }
+        if (pkg in walkFreeApps) return true
+        if (pkg.startsWith("org.chromium.webapk")) return true            // ana ekrana eklenmiş web uygulaması
+        if (pkg !in browsers) return false
         val root = try { rootInActiveWindow } catch (_: Exception) { null } ?: return false
-        val title = webTitle(root)?.let { Detector.normalize(it) } ?: return false
-        return animeWords.any { title.contains(it) }
+        val bar = browsers[pkg]?.firstNotNullOfOrNull { id -> root.findAccessibilityNodeInfosByViewId(id).firstOrNull() }
+        if (bar == null) return true                                     // adres çubuğu yok = ana ekrana eklenmiş web uygulaması
+        val domain = bar.text?.toString()?.let { Detector.domainOf(it) } ?: return false
+        return walkFreeSites.any { domain.contains(it) }
     }
 
     private val shield by lazy { ShieldOverlay(this) }

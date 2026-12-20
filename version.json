@@ -1,5 +1,5 @@
 {
-  "versionCode": 38,
-  "versionName": "6.6",
-  "notes": "Claude kullanırken de yürüyüş molası araya girmez."
+  "versionCode": 39,
+  "versionName": "6.7",
+  "notes": "Yürüyüş molası TikTok, YouTube, ana ekrana eklenen web uygulamaları (Animecix), anime siteleri ve yapay zeka araçlarında araya girmez."
 }
