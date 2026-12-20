@@ -264,7 +264,11 @@ class MainActivity : Activity() {
                 val e = walkEndIn.text.toString().toIntOrNull()?.coerceIn(0, 23)
                 if (s == null || e == null) return@button
                 if (Store.walkEnabled(this@MainActivity) && !Store.isSettingsUnlocked(this@MainActivity)) {
-                    Toast.makeText(this@MainActivity, "Saatleri değiştirmek için acil şifre gerekiyor.", Toast.LENGTH_LONG).show()
+                    // Kilitliyken uyarı kaçmasın diye ekranda net göster
+                    AlertDialog.Builder(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert)
+                        .setTitle("Kaydedilmedi")
+                        .setMessage("Yürüyüş molası açıkken saatleri değiştirmek için önce acil şifreyle ayarları aç.")
+                        .setPositiveButton("Tamam", null).show()
                     return@button
                 }
                 Store.setWalkHours(this@MainActivity, s, e)
@@ -654,8 +658,14 @@ class MainActivity : Activity() {
         walkInfo.text = when {
             !Store.walkEnabled(this) -> ""
             !WalkCoach.hasPermission(this) -> "⚠️ Fiziksel aktivite izni yok. Anahtarı kapatıp açarak izin ver."
-            else -> "Bugün ${Store.walksToday(this)} kez yürüdün. " +
-                (if (WalkCoach.inActiveHours(this)) "Şu an aktif." else "Şu an aktif saat dışında.")
+            else -> {
+                val now = java.text.SimpleDateFormat("HH:mm", java.util.Locale("tr")).format(java.util.Date(TrustedClock.now(this)))
+                "Kayıtlı saatler: %02d:00 – %02d:00 · Kalkanın saati: %s%s\nBugün %d kez yürüdün. %s".format(
+                    Store.walkStart(this), Store.walkEnd(this), now,
+                    if (TrustedClock.isAutoTime(this)) "" else " (⚠️ Otomatik saat kapalı, saat kayabilir)",
+                    Store.walksToday(this),
+                    if (WalkCoach.inActiveHours(this)) "Şu an aktif." else "Şu an aktif saat dışında, uyarmaz.")
+            }
         }
 
         // Tuvalet kontrolü durumu (kapatmak tam kilit açma ister, açmak serbest)

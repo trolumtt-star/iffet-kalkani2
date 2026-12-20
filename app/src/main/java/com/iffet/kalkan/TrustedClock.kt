@@ -50,13 +50,35 @@ object TrustedClock {
             setAnchor(c, base, elapsed, boot)
         }
 
-        val t = anchorTrusted + (elapsed - anchorElapsed)
+        var t = anchorTrusted + (elapsed - anchorElapsed)
+
+        // "Otomatik tarih ve saat" açıksa telefonun saati elle değiştirilemez: doğrudan onu kullan.
+        // (Yeniden başlatmadan sonra kalkan saatinin geride kalmasını önler.)
+        if (autoTime(c, elapsed)) {
+            val sys = System.currentTimeMillis()
+            if (kotlin.math.abs(sys - t) > 30_000L) { setAnchor(c, sys, elapsed, boot); t = sys }
+        }
+
         if (elapsed - lastSaved > SAVE_EVERY_MS) {
             lastSaved = elapsed
             p(c).edit().putLong("last_trusted", t).apply()
         }
         return t
     }
+
+    @Volatile private var autoCache = false
+    @Volatile private var autoCheckedAt = -1L
+
+    /** Telefonda "Otomatik tarih ve saat" açık mı? (30 sn'de bir okunur) */
+    private fun autoTime(c: Context, elapsed: Long): Boolean {
+        if (autoCheckedAt < 0 || elapsed - autoCheckedAt > 30_000L) {
+            autoCheckedAt = elapsed
+            autoCache = try { Settings.Global.getInt(c.contentResolver, Settings.Global.AUTO_TIME) == 1 } catch (_: Exception) { false }
+        }
+        return autoCache
+    }
+
+    fun isAutoTime(c: Context) = autoTime(c, SystemClock.elapsedRealtime())
 
     /** İnternetten gerçek saati alıp düzeltir. Servis açılınca ve 15 dakikada bir çağrılır. */
     fun syncFromNetwork(c: Context) {

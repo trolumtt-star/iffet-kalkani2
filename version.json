@@ -1,5 +1,5 @@
 {
-  "versionCode": 34,
-  "versionName": "6.2",
-  "notes": "Tuvalet süresi 3 dakikaya çıktı."
+  "versionCode": 35,
+  "versionName": "6.3",
+  "notes": "Kalkan saati düzeltildi (otomatik saat açıksa telefon saati). Yürüyüş kartında kayıtlı saatler ve kalkan saati görünür."
 }
