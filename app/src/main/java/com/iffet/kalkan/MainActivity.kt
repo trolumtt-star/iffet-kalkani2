@@ -583,6 +583,12 @@ class MainActivity : Activity() {
     }
 
     private fun partnerAction() {
+        // Bekleme sürerken buton "vazgeç" işlevi görür
+        if (!Store.isUnlocked(this) && Store.settingsPendingMsLeft(this) > 0) {
+            Store.closeSettings(this)
+            Toast.makeText(this, "Helal olsun, vazgeçtin. Ayarlar açılmayacak.", Toast.LENGTH_LONG).show()
+            refresh(); return
+        }
         val pw = partnerIn.text.toString()
         // Şifre yoksa ilk kez koymak kilitliyken de serbest (değiştirmek/kaldırmak 48 saat)
         if (Store.isUnlocked(this) || (!Store.hasPartner(this) && pw.isNotBlank())) {
@@ -593,8 +599,8 @@ class MainActivity : Activity() {
         } else {
             if (Store.tryPartner(this, pw)) {
                 partnerIn.setText("")
-                FamilyAlert.important(this, "acil şifreyle kalkanın ayarlarını açtı (kalkan açık kalmaya devam ediyor)")
-                Toast.makeText(this, "Ayarlar 30 dakikalığına açıldı. Kalkan çalışmaya devam ediyor.", Toast.LENGTH_LONG).show()
+                FamilyAlert.important(this, "acil şifreyle kalkanın ayarlarını açma isteği başlattı (30 dk sonra açılacak)")
+                Toast.makeText(this, "Ayarlar 30 dakika sonra açılacak. Dürtü geçerse vazgeç.", Toast.LENGTH_LONG).show()
             } else {
                 Toast.makeText(this, "Şifre yanlış", Toast.LENGTH_SHORT).show()
             }
@@ -759,8 +765,9 @@ class MainActivity : Activity() {
         } else {
             partnerInfo.text = if (pLock > 0) "3 yanlış deneme. ${fmtLong(pLock)} sonra tekrar dene."
                 else if (Store.settingsOpenMsLeft(this) > 0) "Ayarlar açık: ${fmtLong(Store.settingsOpenMsLeft(this))}"
-                else "Şifreyi girersen uygulama içi ayarlar 30 dk açılır. Kalkan kapanmaz."
-            partnerBtn.text = "Acil şifreyle ayarları aç"
+                else if (Store.settingsPendingMsLeft(this) > 0) "Ayarlar ${fmtLong(Store.settingsPendingMsLeft(this))} sonra açılacak. Dürtüyse vazgeç."
+                else "Şifreyi girersen 30 dk bekledikten sonra uygulama içi ayarlar 30 dk açılır. Kalkan kapanmaz."
+            partnerBtn.text = if (Store.settingsPendingMsLeft(this) > 0) "Vazgeçtim, açılmasın" else "Acil şifreyle ayarları aç"
             partnerBtn.isEnabled = pLock == 0L
             listOf(partnerLabel, partnerInfo, partnerIn, partnerBtn).forEach { it.visibility = View.VISIBLE }
         }

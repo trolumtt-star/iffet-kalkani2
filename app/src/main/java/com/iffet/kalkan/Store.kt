@@ -166,10 +166,27 @@ object Store {
      * Acil şifreyle açılan "ayar modu": SADECE uygulama içi ayarlar (kelimeler, siteler, anahtarlar, modeller)
      * 30 dakika açılır. Erişilebilirlik, silme, ekran polisi ve aile bildirimi KAPATILAMAZ.
      */
-    fun settingsOpenMsLeft(c: Context): Long =
-        (p(c).getLong("settings_open_until", 0L) - TrustedClock.now(c)).coerceAtLeast(0)
+    /** Acil şifre girildikten sonra ayarlar 30 dk BEKLEDİKTEN sonra 30 dk açılır. */
+    const val SETTINGS_WAIT_MS = 30 * 60_000L
+    const val SETTINGS_OPEN_MS = 30 * 60_000L
+
+    /** Acil şifre girildi, açılmasına ne kadar kaldı (0 = bekleme yok). */
+    fun settingsPendingMsLeft(c: Context): Long {
+        val r = p(c).getLong("settings_req", 0L); if (r == 0L) return 0
+        return (r + SETTINGS_WAIT_MS - TrustedClock.now(c)).coerceAtLeast(0)
+    }
+
+    fun settingsOpenMsLeft(c: Context): Long {
+        val r = p(c).getLong("settings_req", 0L); if (r == 0L) return 0
+        val now = TrustedClock.now(c)
+        val openFrom = r + SETTINGS_WAIT_MS
+        if (now < openFrom) return 0
+        val left = openFrom + SETTINGS_OPEN_MS - now
+        if (left <= 0) { p(c).edit().remove("settings_req").apply(); return 0 }
+        return left
+    }
     fun isSettingsUnlocked(c: Context) = isUnlocked(c) || settingsOpenMsLeft(c) > 0
-    fun closeSettings(c: Context) = p(c).edit().remove("settings_open_until").apply()
+    fun closeSettings(c: Context) = p(c).edit().remove("settings_req").apply()
 
     // --- Uygulama içi güncelleme: kurulum ekranı 5 dk kilide takılmasın ---
     fun allowSelfUpdate(c: Context) =
@@ -234,9 +251,10 @@ object Store {
     fun tryPartner(c: Context, pw: String): Boolean {
         if (!hasPartner(c) || partnerLockMsLeft(c) > 0) return false
         if (hash(c, pw.trim()) == p(c).getString("partner_hash", null)) {
-            // Acil şifre: sadece uygulama içi ayarlar 30 dk açılır (kalkanın kendisi kapatılamaz)
-            p(c).edit().putLong("settings_open_until", TrustedClock.now(c) + 30 * 60_000L)
-                .putInt("partner_fails", 0).apply()
+            // Acil şifre: 30 dk bekledikten sonra sadece uygulama içi ayarlar 30 dk açılır
+            if (p(c).getLong("settings_req", 0L) == 0L)
+                p(c).edit().putLong("settings_req", TrustedClock.now(c)).apply()
+            p(c).edit().putInt("partner_fails", 0).apply()
             return true
         }
         val fails = p(c).getInt("partner_fails", 0) + 1

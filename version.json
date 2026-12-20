@@ -1,5 +1,5 @@
 {
-  "versionCode": 35,
-  "versionName": "6.3",
-  "notes": "Kalkan saati düzeltildi (otomatik saat açıksa telefon saati). Yürüyüş kartında kayıtlı saatler ve kalkan saati görünür."
+  "versionCode": 36,
+  "versionName": "6.4",
+  "notes": "Acil şifre artık ayarları 30 dk bekledikten sonra açar; beklerken vazgeçebilirsin."
 }
