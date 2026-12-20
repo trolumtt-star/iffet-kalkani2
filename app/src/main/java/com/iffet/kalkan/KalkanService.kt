@@ -220,6 +220,9 @@ class KalkanService : AccessibilityService() {
     )
 
     private fun watchingAnime(): Boolean {
+        // Ekran kapalıysa muafiyet yok: telefonu bırakıp yatıyorsan yürüyüş yine gelir
+        val power = getSystemService(android.os.PowerManager::class.java)
+        if (power?.isInteractive != true) return false
         val pkg = foregroundPkg ?: return false
         if (pkg in walkFreeApps) return true
         if (pkg.startsWith("org.chromium.webapk")) return true            // ana ekrana eklenmiş web uygulaması
