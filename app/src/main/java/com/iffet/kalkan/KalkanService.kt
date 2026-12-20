@@ -202,8 +202,9 @@ class KalkanService : AccessibilityService() {
     private val walk by lazy { WalkCoach(this) { inCall || alarm.isShowing || shield.isShowing || watchingAnime() } }
 
     // --- Anime izlerken yürüyüş molası araya girmez (engeller ve polis çalışmaya devam eder) ---
-    private val animeApps = setOf("com.crunchyroll.crunchyroid")
-    private val animeWords = listOf("animecix", "turkanime", "tranime", "anizm", "crunchyroll", "openani")
+    // Claude da: sohbet ederken yürüyüş araya girmesin
+    private val animeApps = setOf("com.crunchyroll.crunchyroid", "com.anthropic.claude")
+    private val animeWords = listOf("animecix", "turkanime", "tranime", "anizm", "crunchyroll", "openani", "claude.ai", "claude")
 
     private fun watchingAnime(): Boolean {
         val pkg = foregroundPkg ?: return false
