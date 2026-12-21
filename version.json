@@ -1,5 +1,5 @@
 {
-  "versionCode": 45,
-  "versionName": "7.3",
-  "notes": "Mutfak fotoğrafı reddedilme hatası düzeltildi; alarm fotoğraflarında Gemini her zaman yeniden denenir; hata nedeni görünür."
+  "versionCode": 46,
+  "versionName": "7.4",
+  "notes": "Mutfak şartı kalktı: tuvalet ve bulunduğun oda dışında herhangi bir odanın fotoğrafı yeter."
 }

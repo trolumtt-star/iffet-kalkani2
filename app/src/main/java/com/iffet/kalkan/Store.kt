@@ -89,6 +89,10 @@ object Store {
     fun alarmLate(c: Context) = p(c).getBoolean("alarm_late", false)
     fun setAlarmLate(c: Context, on: Boolean) = p(c).edit().putBoolean("alarm_late", on).apply()
 
+    /** Polis alarmı çaldığında bulunulan oda (fotoğraf BAŞKA bir oda olmalı). Boş = bilinmiyor. */
+    fun alarmFromRoom(c: Context) = p(c).getString("alarm_from_room", "") ?: ""
+    fun setAlarmFromRoom(c: Context, id: String) = p(c).edit().putString("alarm_from_room", id).apply()
+
     fun urgeWins(c: Context) = p(c).getInt("urge_wins", 0)
     fun addUrgeWin(c: Context) = p(c).edit().putInt("urge_wins", urgeWins(c) + 1).apply()
 

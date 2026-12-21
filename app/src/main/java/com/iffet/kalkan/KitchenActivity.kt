@@ -45,7 +45,7 @@ class KitchenActivity : Activity() {
             setPadding(dp(24), dp(60), dp(24), dp(40))
         }
         col.addView(text(when (Store.alarmMode(this)) {
-            "urge" -> "📷 Su bardağı kontrolü"; "seat" -> "📷 Oturduğun yer"; else -> "📷 Mutfak kontrolü"
+            "urge" -> "📷 Su bardağı kontrolü"; "seat" -> "📷 Oturduğun yer"; else -> "📷 Oda kontrolü"
         }, 26f, true).apply { gravity = Gravity.CENTER })
         status = text("Kamera açılıyor...", 16f, color = C.GOLD_SOFT).apply { gravity = Gravity.CENTER }
         col.addView(status)
@@ -71,7 +71,7 @@ class KitchenActivity : Activity() {
         status.text = when (Store.alarmMode(this)) {
             "urge" -> "Mutfağa git, su bardağının fotoğrafını çek."
             "seat" -> "Hareket etmeden oturduğun yeri çek (kendini değil, çevreni)."
-            else -> "Mutfağa git ve fotoğraf çek."
+            else -> "Kalk, başka bir odaya git (tuvalet hariç) ve fotoğrafını çek."
         }
         val i = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
         try {
@@ -143,6 +143,7 @@ class KitchenActivity : Activity() {
         val mode = Store.alarmMode(this)
         val urge = mode == "urge"
         if (mode == "seat") { verifySeat(b64); return }
+        if (!urge) { verifyOtherRoom(b64); return }
         val prompt = if (urge)
             "Bu fotoğrafta bir içecek kabı var mı? Su bardağı, cam/plastik bardak, kupa, fincan, çay bardağı " +
             "hepsi sayılır (boş ya da dolu, elde ya da masada). Varsa EVET, hiç yoksa HAYIR. " +
@@ -206,6 +207,76 @@ class KitchenActivity : Activity() {
     }
 
     /** Gemini yokken mutfak/bardak fotoğrafı: "Mutfak" adlı odanın referans fotoğrafıyla karşılaştır. */
+    // ---------------- Başka bir oda (tuvalet ve alarmın çaldığı oda hariç) ----------------
+
+    private fun fromRoom(): Room? = Store.alarmFromRoom(this).takeIf { it.isNotBlank() }
+        ?.let { id -> Rooms.all(this).firstOrNull { it.id == id } }
+
+    private fun eligible(r: Room) = !r.toilet && r.id != Store.alarmFromRoom(this)
+
+    private fun verifyOtherRoom(b64: String) {
+        val rooms = Rooms.all(this).filter { it.photo != null }
+        if (rooms.size >= 2 && rooms.any { eligible(it) }) {
+            val list = rooms.mapIndexed { i, r -> "${i + 1}) ${r.name}" }.joinToString("\n")
+            val q = "İLK fotoğraf şu an çekildi. Sonraki fotoğraflar evdeki odalardır, sırasıyla:\n$list\n" +
+                "İlk fotoğraf bu odalardan hangisinde çekilmiş? Duvar, fayans, eşya ve renklere bak. " +
+                "Sadece oda numarasını yaz (ör. 2). Hiçbirine benzemiyorsa 0 yaz."
+            GeminiChecker.askImagesText(this, q, listOf(b64) + rooms.map { it.photo!! }, force = true) { ans ->
+                if (ans == null) { localOtherRoom(); return@askImagesText }
+                val n = Regex("\\d+").find(ans)?.value?.toIntOrNull()
+                val room = n?.let { rooms.getOrNull(it - 1) }
+                if (room == null) { verifyAnyRoomGeneric(b64); return@askImagesText }
+                roomDecision(room)
+            }
+            return
+        }
+        verifyAnyRoomGeneric(b64)
+    }
+
+    private fun roomDecision(room: Room) {
+        progress.visibility = android.view.View.GONE
+        when {
+            eligible(room) -> done("Aferin! ${room.name} onaylandı. Alarm sustu.")
+            room.toilet -> { status.text = "Bu hâlâ tuvalet (${room.name}). Tuvaletten çık, başka bir odayı çek."; retry.visibility = android.view.View.VISIBLE }
+            else -> { status.text = "Bu senin bulunduğun oda (${room.name}). Kalk, başka bir odaya git ve onu çek."; retry.visibility = android.view.View.VISIBLE }
+        }
+    }
+
+    /** Oda fotoğrafları yoksa: banyo/tuvalet dışında herhangi bir oda mı? */
+    private fun verifyAnyRoomGeneric(b64: String) {
+        val prompt = "Bu fotoğraf bir evin içinde, BANYO/TUVALET DIŞINDA bir yerde mi çekilmiş (salon, yatak odası, " +
+            "mutfak, koridor, balkon vb.)? Banyo/tuvaletse HAYIR, değilse EVET. Sadece tek kelime: EVET veya HAYIR."
+        GeminiChecker.askImage(this, b64, prompt, force = true) { ok ->
+            progress.visibility = android.view.View.GONE
+            when (ok) {
+                true -> done("Aferin! Oda onaylandı. Alarm sustu.")
+                false -> { status.text = "Bu banyo/tuvalet gibi görünüyor. Başka bir odayı çek." + why(); retry.visibility = android.view.View.VISIBLE }
+                null -> localOtherRoom()
+            }
+        }
+    }
+
+    /** İnternetsiz: en çok benzeyen (ya da en iyiye çok yakın) oda uygun bir odaysa kabul. */
+    private fun localOtherRoom() {
+        progress.visibility = android.view.View.GONE
+        val photo = lastPhoto
+        val rooms = Rooms.all(this).filter { it.photo != null }
+        if (photo == null || rooms.size < 2 || rooms.none { eligible(it) }) {
+            status.text = "Fotoğraf kontrol edilemedi: ${GeminiChecker.lastStatus}\nİnterneti aç ve tekrar çek."
+            retry.visibility = android.view.View.VISIBLE
+            return
+        }
+        val ranked = LocalMatch.rank(photo, rooms)
+        val best = ranked.first()
+        val okRoom = ranked.firstOrNull { eligible(it.first) && best.second - it.second < LocalMatch.CLEAR_MARGIN }
+        if (okRoom != null) done("Aferin! ${okRoom.first.name} onaylandı (internetsiz kontrol). Alarm sustu.")
+        else {
+            status.text = "İnternetsiz kontrol: ${best.first.name} gibi görünüyor. " +
+                (if (best.first.toilet) "Tuvaletten çık, " else "Kalk, ") + "başka bir odayı geniş açıdan çek.\nGemini neden kontrol edemedi: ${GeminiChecker.lastStatus}"
+            retry.visibility = android.view.View.VISIBLE
+        }
+    }
+
     private fun localKitchen(urge: Boolean) {
         progress.visibility = android.view.View.GONE
         val photo = lastPhoto

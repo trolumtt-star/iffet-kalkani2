@@ -52,6 +52,13 @@ class AlarmOverlay(
     fun show(mode: String = Store.alarmMode(svc)) {
         if (root != null) return
         Store.setAlarmMode(svc, mode)
+        if (mode == "caught" || mode == "toilet") {
+            // Hangi odadayken çaldı? (sinyal net ise) Fotoğraf başka bir odadan olmalı.
+            val ranked = try { Rooms.ranked(svc, ToiletWatcher.scanMap(svc)) } catch (_: Exception) { emptyList() }
+            val from = if (mode == "caught" && ranked.size >= 2 && ranked[1].second - ranked[0].second >= Rooms.CLEAR_LEAD)
+                ranked[0].first.id else ""
+            Store.setAlarmFromRoom(svc, from)
+        }
         val view = build(mode)
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -156,10 +163,10 @@ class AlarmOverlay(
         val steps = when (mode) {
             "urge" -> "1. Kalk, mutfağa git.\n2. Bir su bardağına su doldur.\n3. Aşağıdaki butona bas ve bardağın fotoğrafını çek.\n4. Fotoğraf onaylanınca alarm susacak. Sonra o suyu iç."
             "seat" -> "Hareket etmeden, OTURDUĞUN YERİN fotoğrafını çek (kendini değil, çevreni).\nYa da hemen tuvaletten çık: başka odada görününce alarm susar.\nSüre dolduğunda hâlâ tuvaletteysen telefon 10 dakika kilitlenir."
-            "toilet" -> "Hemen tuvaletten çık: başka odada görününce alarm susar.\nYa da mutfağa git ve aşağıdaki butonla mutfağın fotoğrafını çek."
-            else -> "1. Kalk, telefonu alıp mutfağa git.\n2. Aşağıdaki butona bas ve mutfağın fotoğrafını çek.\n3. Fotoğraf onaylanınca alarm susacak."
+            "toilet" -> "Hemen tuvaletten çık: başka odada görününce alarm susar.\nYa da tuvalet dışında herhangi bir odanın fotoğrafını çek."
+            else -> "1. Kalk, bulunduğun odadan çık.\n2. Başka herhangi bir odaya git (tuvalet hariç) ve fotoğrafını çek.\n3. Fotoğraf onaylanınca alarm susacak."
         }
-        val btn = when (mode) { "urge" -> "📷  Su bardağının fotoğrafını çek"; "seat" -> "📷  Oturduğun yeri çek"; else -> "📷  Mutfağın fotoğrafını çek" }
+        val btn = when (mode) { "urge" -> "📷  Su bardağının fotoğrafını çek"; "seat" -> "📷  Oturduğun yeri çek"; else -> "📷  Başka bir odanın fotoğrafını çek" }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
