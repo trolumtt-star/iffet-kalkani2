@@ -85,7 +85,23 @@ object Remote {
         }
     }
 
-    private fun fetch(url: String): String? = try {
+    /** Önce GitHub API (önbelleksiz, anında güncel), olmazsa raw adresi. */
+    private fun fetch(url: String): String? = fetchApi(url) ?: fetchRaw(url)
+
+    private fun fetchApi(url: String): String? = try {
+        val file = url.removePrefix(BASE)
+        val conn = (URL("https://api.github.com/repos/trolumtt-star/iffet-kalkani2/contents/$file?ref=main")
+            .openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10000; readTimeout = 15000; useCaches = false
+            setRequestProperty("Accept", "application/vnd.github.raw")
+            setRequestProperty("Cache-Control", "no-cache")
+        }
+        val body = if (conn.responseCode == 200) conn.inputStream.bufferedReader().readText() else null
+        conn.disconnect()
+        body
+    } catch (_: Exception) { null }
+
+    private fun fetchRaw(url: String): String? = try {
         val conn = (URL("$url?t=${System.nanoTime()}").openConnection() as HttpURLConnection).apply {
             connectTimeout = 10000; readTimeout = 15000; useCaches = false
         }
