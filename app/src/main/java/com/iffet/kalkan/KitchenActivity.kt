@@ -151,7 +151,7 @@ class KitchenActivity : Activity() {
             "fırın, buzdolabı, lavabo/eviye, mutfak dolapları, çaydanlık, tencere, tabak, mutfak masası. " +
             "Mutfağa benziyorsa EVET, açıkça başka bir yerse (yatak odası, banyo, salon) HAYIR. " +
             "Sadece tek kelime: EVET veya HAYIR."
-        GeminiChecker.askImage(this, b64, prompt) { ok ->
+        GeminiChecker.askImage(this, b64, prompt, force = true) { ok ->
             progress.visibility = android.view.View.GONE
             when (ok) {
                 true -> done(if (urge) "Helal olsun! Bardak onaylandı. Şimdi o suyu iç." else "Aferin! Mutfak onaylandı. Alarm sustu.")
@@ -174,7 +174,7 @@ class KitchenActivity : Activity() {
             val q = "İLK fotoğraf şu an çekildi. Sonraki fotoğraflar evdeki odalardır, sırasıyla:\n$list\n" +
                 "İlk fotoğraf bu odalardan hangisinde çekilmiş? Duvar, fayans, eşya ve renklere bak. " +
                 "Sadece oda numarasını yaz (ör. 2). Hiçbirine benzemiyorsa 0 yaz."
-            GeminiChecker.askImagesText(this, q, listOf(b64) + rooms.map { it.photo!! }) { ans ->
+            GeminiChecker.askImagesText(this, q, listOf(b64) + rooms.map { it.photo!! }, force = true) { ans ->
                 if (ans == null) { localSeat(); return@askImagesText }   // Gemini yok: telefonda karşılaştır
                 val n = Regex("\\d+").find(ans)?.value?.toIntOrNull()
                 if (n == null) { verifySeatGeneric(b64); return@askImagesText }
@@ -216,12 +216,17 @@ class KitchenActivity : Activity() {
             retry.visibility = android.view.View.VISIBLE
             return
         }
-        val (v, room) = LocalMatch.check(photo, rooms) { LocalMatch.isKitchen(it) }
-        if (v == LocalMatch.Verdict.MATCH) {
+        // Mutfak en çok benzeyen oda ise ya da en iyiye çok yakınsa kabul (mutfak fotoğrafını reddetmesin)
+        val ranked = LocalMatch.rank(photo, rooms)
+        val best = ranked.firstOrNull()
+        val kitchen = ranked.firstOrNull { LocalMatch.isKitchen(it.first) }
+        val room = best?.first
+        val ok = kitchen != null && best != null && best.second - kitchen.second < LocalMatch.CLEAR_MARGIN
+        if (ok) {
             done((if (urge) "Helal olsun! " else "Aferin! ") + "Mutfak onaylandı (internetsiz kontrol). Alarm sustu.")
         } else {
             status.text = "İnternetsiz kontrol: fotoğraf mutfağa benzemiyor" + (room?.let { " (${it.name} gibi)" } ?: "") +
-                ". Mutfağın referans fotoğrafındaki gibi geniş açıdan çek."
+                ". Mutfağın referans fotoğrafındaki gibi geniş açıdan çek.\nGemini neden kontrol edemedi: ${GeminiChecker.lastStatus}"
             retry.visibility = android.view.View.VISIBLE
         }
     }
@@ -241,7 +246,7 @@ class KitchenActivity : Activity() {
     private fun verifySeatGeneric(b64: String) {
         val prompt = "Bu fotoğraf bir BANYO ya da TUVALET içinde mi çekilmiş? İşaretler: klozet, lavabo, " +
             "banyo fayansı, duş, küvet, havlu askısı, tuvalet kağıdı. Sadece tek kelime: EVET veya HAYIR."
-        GeminiChecker.askImage(this, b64, prompt) { ok ->
+        GeminiChecker.askImage(this, b64, prompt, force = true) { ok ->
             progress.visibility = android.view.View.GONE
             if (ok == null) { localSeat(); return@askImage }   // Gemini yok: telefonda karşılaştır
             if (ok == true) {

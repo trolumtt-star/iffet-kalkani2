@@ -20,7 +20,8 @@ import kotlin.concurrent.thread
  */
 object GeminiChecker {
     private const val SKIP_QUOTA_MS = 30 * 60_000L      // kotası dolan anahtar+model 30 dk atlanır
-    private const val SKIP_MISSING_MS = 24 * 3_600_000L // olmayan model / geçersiz anahtar 1 gün atlanır
+    private const val SKIP_MISSING_MS = 2 * 3_600_000L  // olmayan model / geçersiz anahtar 2 saat atlanır
+    @Volatile private var lastError = ""
 
     private val inFlight = Collections.synchronizedSet(HashSet<String>())
     private val skipUntil = Collections.synchronizedMap(HashMap<String, Long>())
@@ -60,14 +61,15 @@ object GeminiChecker {
      * Resimle EVET/HAYIR sorusu. Arka planda çalışır, sonucu ana iş parçacığında verir.
      * Sonuç null = cevap alınamadı (internet yok, kota dolu, anahtar yok).
      */
-    fun askImage(c: Context, jpegBase64: String, prompt: String, cb: (Boolean?) -> Unit) {
+    /** force = true: alarm susturma fotoğrafı gibi önemli kontrollerde "atlanan" anahtar/modeller de yeniden denenir. */
+    fun askImage(c: Context, jpegBase64: String, prompt: String, force: Boolean = false, cb: (Boolean?) -> Unit) {
         val app = c.applicationContext
         val parts = JSONArray()
             .put(JSONObject().put("text", prompt))
             .put(JSONObject().put("inline_data",
                 JSONObject().put("mime_type", "image/jpeg").put("data", jpegBase64)))
         thread {
-            val r = if (Store.apiKeys(app).isEmpty()) null else askYesNo(app, parts)
+            val r = if (Store.apiKeys(app).isEmpty()) null else askRaw(app, parts, force)?.let { isYes(it) }
             main.post { cb(r) }
         }
     }
@@ -89,24 +91,24 @@ object GeminiChecker {
     /**
      * Birden fazla resimle serbest soru (oda tanıma). Cevap metni ana iş parçacığında verilir, alınamazsa null.
      */
-    fun askImagesText(c: Context, prompt: String, imagesBase64: List<String>, cb: (String?) -> Unit) {
+    fun askImagesText(c: Context, prompt: String, imagesBase64: List<String>, force: Boolean = false, cb: (String?) -> Unit) {
         val app = c.applicationContext
         val parts = JSONArray().put(JSONObject().put("text", prompt))
         imagesBase64.forEach { b64 ->
             parts.put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", b64)))
         }
         thread {
-            val r = if (Store.apiKeys(app).isEmpty()) null else askRaw(app, parts)
+            val r = if (Store.apiKeys(app).isEmpty()) null else askRaw(app, parts, force)
             main.post { cb(r) }
         }
     }
 
-    private fun askRaw(app: Context, parts: JSONArray): String? {
+    private fun askRaw(app: Context, parts: JSONArray, force: Boolean = false): String? {
         val keys = Store.apiKeys(app)
         val models = Store.models(app)
         for (key in keys) for (model in models) {
             val combo = "${key.takeLast(6)}|$model"
-            if ((skipUntil[combo] ?: 0L) > SystemClock.elapsedRealtime()) continue
+            if (!force && (skipUntil[combo] ?: 0L) > SystemClock.elapsedRealtime()) continue
 
             when (val r = call(key, model, parts)) {
                 is Result.Answer -> {
@@ -115,7 +117,7 @@ object GeminiChecker {
                     return r.text
                 }
                 Result.Quota -> skipUntil[combo] = SystemClock.elapsedRealtime() + SKIP_QUOTA_MS
-                Result.Missing -> skipUntil[combo] = SystemClock.elapsedRealtime() + SKIP_MISSING_MS
+                Result.Missing -> skipUntil[combo] = SystemClock.elapsedRealtime() + SKIP_QUOTA_MS
                 Result.BadKey -> {
                     models.forEach { skipUntil["${key.takeLast(6)}|$it"] = SystemClock.elapsedRealtime() + SKIP_MISSING_MS }
                     break
@@ -123,7 +125,8 @@ object GeminiChecker {
                 Result.NoNet -> { lastStatus = "📵 İnternet yok, sonra tekrar sorulacak."; return null }
             }
         }
-        lastStatus = "⚠️ Bütün anahtarların/modellerin kotası dolu. Hazır liste ve kelime koruması çalışmaya devam ediyor."
+        lastStatus = "⚠️ Gemini cevap vermedi" + (if (lastError.isNotBlank()) " ($lastError)" else "") +
+            ". Kota dolmuş ya da anahtar hatalı olabilir."
         return null
     }
 
@@ -151,7 +154,13 @@ object GeminiChecker {
                 setRequestProperty("x-goog-api-key", key)
             }
             conn.outputStream.use { it.write(body.toString().toByteArray()) }
-            val result = when (conn.responseCode) {
+            val code = conn.responseCode
+            if (code != 200) {
+                val err = try { conn.errorStream?.bufferedReader()?.readText() ?: "" } catch (_: Exception) { "" }
+                val msg = Regex("\"message\"\\s*:\\s*\"([^\"]{0,90})").find(err)?.groupValues?.get(1) ?: ""
+                lastError = "$model: $code $msg".trim()
+            }
+            val result = when (code) {
                 200 -> {
                     val res = JSONObject(conn.inputStream.bufferedReader().readText())
                     val text = res.optJSONArray("candidates")?.optJSONObject(0)
@@ -165,8 +174,7 @@ object GeminiChecker {
                 401, 403 -> Result.BadKey       // anahtar geçersiz
                 400 -> {
                     // 400 hem geçersiz anahtar hem de bozuk istek olabilir; anahtarı boşuna 1 gün kapatmayalım
-                    val err = try { conn.errorStream?.bufferedReader()?.readText() ?: "" } catch (_: Exception) { "" }
-                    if (err.contains("API key", true) || err.contains("API_KEY", true)) Result.BadKey else Result.Missing
+                    if (lastError.contains("API key", true) || lastError.contains("API_KEY", true)) Result.BadKey else Result.Missing
                 }
                 else -> Result.Quota
             }

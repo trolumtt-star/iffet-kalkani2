@@ -496,7 +496,9 @@ class KalkanService : AccessibilityService() {
                 updateCounter(pkg)
                 if (alarm.isShowing && !whatsApp.sending && !inCall) {
                     val call = pkg in callPkgs
-                    alarm.setHidden(call || pkg in cameraPkgs || pkg == packageName, forCall = call)
+                    // Uygulama içi güncelleme sırasında kurulum ekranı da görünsün
+                    val installing = pkg.contains("packageinstaller") && Store.selfUpdating(this)
+                    alarm.setHidden(call || pkg in cameraPkgs || pkg == packageName || installing, forCall = call)
                 }
             }
         }
