@@ -200,7 +200,7 @@ class KalkanService : AccessibilityService() {
     }
 
     private val walk by lazy {
-        WalkCoach(this, busy = { inCall || alarm.isShowing || shield.isShowing || watchingAnime() },
+        WalkCoach(this, busy = { inCall || alarm.isShowing || shield.isShowing || !walkHere() },
             where = { lastSeenApp })
     }
     /** Yürüyüş ekranında göstermek için: muafiyet kontrolünde görülen uygulama. */
@@ -233,25 +233,29 @@ class KalkanService : AccessibilityService() {
         (apps.firstOrNull { it.isFocused } ?: apps.firstOrNull { it.isActive } ?: apps.firstOrNull())?.root
     } catch (_: Exception) { null }
 
-    private fun watchingAnime(): Boolean {
+    /** Yürüyüşün geldiği uygulamalar: SADECE Instagram ve tarayıcılar (anime/oyun/yapay zeka siteleri hariç). */
+    private val walkApps = setOf("com.instagram.android", "com.instagram.lite")
+    private val walkFreeGameSites = listOf(
+        "world-chaos-geopolitics", "onrender.com", "poki.", "crazygames", "y8.com", "friv", "itch.io", "agar.io",
+        "slither.io", "krunker", "chess.com", "lichess", "miniclip", "armorgames", "kongregate", "gamedistribution"
+    )
+
+    /** Yürüyüş şu an gelebilir mi? Sadece ekran açıkken, Instagram'da ya da tarayıcıdaki "serbest olmayan" sitelerde. */
+    private fun walkHere(): Boolean {
         val power = getSystemService(android.os.PowerManager::class.java)
-        if (power?.isInteractive != true) {
-            // Ekran kapalı: müzik/ses çalıyorsa (TikTok'ta müzik, anime sesi) yürüyüş gelmez; sessizce yatıyorsan gelir
-            lastSeenApp = "ekran kapalı"
-            return try { audioMgr.isMusicActive } catch (_: Exception) { false }
-        }
+        if (power?.isInteractive != true) { lastSeenApp = "ekran kapalı"; return false }
         val root = appWindowRoot() ?: try { rootInActiveWindow } catch (_: Exception) { null }
         val pkg = root?.packageName?.toString() ?: foregroundPkg ?: return false
         lastSeenApp = pkg
-        if (pkg in walkFreeApps) return true
-        // Ana ekran: kurcalıyorsan gelmez; 2 dakika hiç dokunmadan bekliyorsa gelir
-        if (pkg in homePkgs) return android.os.SystemClock.elapsedRealtime() - lastTouch < 120_000L
-        if (pkg.startsWith("org.chromium.webapk")) return true            // ana ekrana eklenmiş web uygulaması
-        if (pkg !in browsers || root == null) return false
+        if (pkg in walkApps) return true
+        if (pkg !in browsers || root == null) return false                 // tarayıcı değil: gelmez
         val bar = browsers[pkg]?.firstNotNullOfOrNull { id -> root.findAccessibilityNodeInfosByViewId(id).firstOrNull() }
-        if (bar == null) return true                                     // adres çubuğu yok = ana ekrana eklenmiş web uygulaması
-        val domain = bar.text?.toString()?.let { Detector.domainOf(it) } ?: return false
-        return walkFreeSites.any { domain.contains(it) }
+            ?: return false                                                // adres çubuğu yok = ana ekrana eklenmiş web uygulaması (Animecix vb.)
+        val domain = bar.text?.toString()?.let { Detector.domainOf(it) } ?: return true
+        lastSeenApp = "$pkg · $domain"
+        if (walkFreeSites.any { domain.contains(it) }) return false        // anime, yapay zeka, YouTube/TikTok
+        if (walkFreeGameSites.any { domain.contains(it) }) return false    // oyun siteleri
+        return true
     }
 
     private val shield by lazy { ShieldOverlay(this) }

@@ -237,7 +237,7 @@ class MainActivity : Activity() {
         // --- Yürüyüş molası ---
         col.addView(card().apply {
             addView(label("Yürüyüş molası"))
-            addView(text("Aktif saatlerde her 10 dakikada bir telefon uyarır: telefonu yanına al, evin içinde 2 dakika yürü. Adımlar sayılır, 2 dakika yürüyene kadar ekran kapanmaz. Ekran kapalıyken de ses ve titreşimle uyarır.", 13f, color = C.MUTED))
+            addView(text("Aktif saatlerde, SADECE Instagram'da ve tarayıcıda (anime, oyun, yapay zeka siteleri hariç) her 10 dakikada bir: telefonu yanına al, evin içinde 2 dakika yürü. Adımlar sayılır, 2 dakika yürüyene kadar ekran kapanmaz. Diğer uygulamalarda, oyunlarda ve ekran kapalıyken gelmez.", 13f, color = C.MUTED))
             walkSwitch = Switch(this@MainActivity).apply {
                 text = "Yürüyüş molası"
                 textSize = 15f; setTextColor(C.TEXT); setPadding(0, dp(10), 0, dp(4))
