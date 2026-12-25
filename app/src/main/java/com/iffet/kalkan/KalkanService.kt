@@ -311,7 +311,7 @@ class KalkanService : AccessibilityService() {
         toilet.reset()
         Store.setToiletQuiet(this, 20 * 60_000L)
         reportResolved()
-        main.postDelayed({ shield.show("Tuvaletten çıktın, aferin. 2 dakika ayetlerle sakinleş.") }, 600)
+        toast("Tuvaletten çıktın, aferin. Alarm sustu.") // kilit yok
     }
 
     /** Süre doldu: hâlâ tuvalette (ya da kararsız) ve fotoğraf çekmedi -> telefon 10 dk kilit. */
@@ -375,9 +375,10 @@ class KalkanService : AccessibilityService() {
         alarm.stop()
         reportResolved()
         if (urge) Store.addUrgeWin(this)
+        if (Store.alarmMode(this) == "toilet") { toast("Aferin, tuvaletten çıktın. Alarm sustu."); return } // tuvalet: kilit yok
         main.postDelayed({
             shield.show(if (urge) "Helal olsun, dürtüne yenilmedin! Suyunu iç, 2 dakika ayetlerle sakinleş."
-                else "Aferin, mutfağa gittin. Şimdi 2 dakika ayetlerle sakinleş.")
+                else "Aferin, kalktın. Şimdi 2 dakika ayetlerle sakinleş.")
         }, 1500)
     }
 

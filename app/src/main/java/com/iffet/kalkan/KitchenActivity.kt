@@ -202,7 +202,8 @@ class KitchenActivity : Activity() {
         }
         val (v, room) = LocalMatch.check(photo, rooms) { it.toilet }
         val note = "(İnternetsiz kontrol: referans fotoğraflarla karşılaştırıldı)\n"
-        seatDecision(v != LocalMatch.Verdict.OTHER, room?.name)
+        // Sadece tuvaletin referans fotoğrafına NET benziyorsa tuvalet; emin değilse serbest
+        seatDecision(v == LocalMatch.Verdict.MATCH, room?.name)
         status.text = note + status.text
     }
 
