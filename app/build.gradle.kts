@@ -11,8 +11,8 @@ android {
         applicationId = "com.iffet.kalkan"
         minSdk = 26
         targetSdk = 35
-        versionCode = 50
-        versionName = "7.8"
+        versionCode = 51
+        versionName = "7.9"
     }
 
     // Sabit imza: her derleme aynı anahtarla imzalanır, güncellemeler eskisinin üstüne kurulur.

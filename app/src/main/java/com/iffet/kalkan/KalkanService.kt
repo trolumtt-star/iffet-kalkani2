@@ -76,14 +76,25 @@ class KalkanService : AccessibilityService() {
         }?.text?.toString()
         val domain = url?.let { Detector.domainOf(it) }
         if (domain != null) {
-            lastTrusted = trustedDomains.any { domain == it || domain.endsWith(".$it") }
+            lastTrusted = trustedDomains.any { domain == it || domain.endsWith(".$it") } || isAnimeDomain(domain)
             return lastTrusted
         }
         // Adres çubuğu yoksa (ana ekrana eklenmiş site) sayfa adından
         val title = webTitle(root)
-        lastTrusted = title != null && Detector.normalize(title).let { t -> trustedTitles.any { t.contains(it) } }
+        lastTrusted = title != null && Detector.normalize(title).let { t -> trustedTitles.any { t.contains(it) } || isAnimeTitle(t, title) }
         return lastTrusted
     }
+
+    // --- Anime ile ilgili her yer tamamen serbest (hiçbir kontrol yok). Hentai hariç. ---
+    private val animeMarks = listOf("anime", "anizm", "animezim", "animecix", "crunchyroll", "donghua")
+    private val hentaiMarks = listOf("hentai", "hanime", "ecchi", "nsfw", "rule34", "porn", "xxx", "18+", "+18", "sex")
+
+    private fun isAnimeDomain(d: String): Boolean =
+        animeMarks.any { d.contains(it) } && hentaiMarks.none { d.contains(it) } && !Detector.isBlockedDomain(d)
+
+    private fun isAnimeTitle(normalized: String, raw: String): Boolean =
+        animeMarks.any { normalized.contains(it) } && hentaiMarks.none { normalized.contains(it) } &&
+            !Detector.hasBadWord(this, raw)
 
     private fun webTitle(root: AccessibilityNodeInfo): String? {
         val q = ArrayDeque<AccessibilityNodeInfo>(); q.add(root)
