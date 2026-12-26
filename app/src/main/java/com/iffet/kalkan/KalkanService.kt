@@ -61,6 +61,78 @@ class KalkanService : AccessibilityService() {
     )
 
     private fun isTrustedScreen(pkg: String): Boolean {
+        val before = lastTrusted; val left = leftSinceTrust
+        val r = computeTrusted(pkg)
+        // Animeden (ana ekrana çıkmadan) başka sayfaya geçildi: büyük ihtimalle reklam yönlendirmesi
+        if (before && !lastTrusted && !left) leftTrustedAt = android.os.SystemClock.elapsedRealtime()
+        return r
+    }
+
+    // --- Reklam yönlendirmesi: animeden +18 siteye atılınca kilit yerine 5 sn geri dönme şansı ---
+    private var leftTrustedAt = -1_000_000L
+    private var adCover: android.view.View? = null
+    private var adGrace = false
+
+    private fun justLeftTrusted() = android.os.SystemClock.elapsedRealtime() - leftTrustedAt < 15_000L
+
+    /** true dönerse kilit uygulanmaz: reklamın üstü kapatılır, geri dönülür; 5 sn sonra hâlâ açıksa kilitlenir. */
+    private fun tryAdGrace(pkg: String, key: String): Boolean {
+        if (adGrace) return true
+        if (!justLeftTrusted()) return false
+        adGrace = true
+        showAdCover()
+        main.postDelayed({ performGlobalAction(GLOBAL_ACTION_BACK) }, 300)
+        main.postDelayed({
+            if (adGrace) { if (adStillOpen(key)) performGlobalAction(GLOBAL_ACTION_BACK) else endAdGrace() }
+        }, 2_500)
+        main.postDelayed({
+            if (adGrace) {
+                val still = adStillOpen(key)
+                endAdGrace()
+                if (still) punish(pkg, Store.SITE_BAN_MS, "+18 reklam sayfası 5 saniyede kapanmadı.", "Site: ${key.take(80)}")
+            }
+        }, 5_000)
+        return true
+    }
+
+    private fun endAdGrace() {
+        adGrace = false
+        lastUrl = ""; lastTitle = "" // açık sayfa baştan kontrol edilsin
+        adCover?.let { v -> try { getSystemService(android.view.WindowManager::class.java).removeView(v) } catch (_: Exception) {} }
+        adCover = null
+    }
+
+    private fun adStillOpen(key: String): Boolean {
+        val root = appWindowRoot() ?: return false
+        val pkg = root.packageName?.toString() ?: return false
+        if (pkg !in browsers) return false
+        val d = browsers[pkg]?.firstNotNullOfOrNull { id -> root.findAccessibilityNodeInfosByViewId(id).firstOrNull() }
+            ?.text?.toString()?.let { Detector.domainOf(it) }
+        if (d != null) return d == key || Detector.isBlockedDomain(d) || Detector.domainLooksAdult(d) || Store.isCachedAdult(this, d)
+        val title = webTitle(root) ?: return false
+        return Detector.hasBadWord(this, title, ageMark = false)
+    }
+
+    private fun showAdCover() {
+        val v = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER
+            setPadding(dp(28), dp(28), dp(28), dp(28))
+            background = gradientBg()
+            isClickable = true
+            addView(text("Reklam açıldı", 28f, true).apply { gravity = android.view.Gravity.CENTER })
+            addView(text("Seni animene geri döndürüyorum, kilit yok.", 16f, color = C.GOLD_SOFT).apply { gravity = android.view.Gravity.CENTER })
+        }
+        val lp = android.view.WindowManager.LayoutParams(-1, -1,
+            android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            android.graphics.PixelFormat.OPAQUE)
+        try { getSystemService(android.view.WindowManager::class.java).addView(v, lp); adCover = v } catch (_: Exception) {}
+    }
+
+    private fun computeTrusted(pkg: String): Boolean {
         if (pkg in trustedPkgs) { lastTrusted = true; lastTrustedPkg = pkg; return true }
         if (pkg !in browsers && !pkg.startsWith("org.chromium.webapk")) {
             // Klavye, bildirim vb. serbestliği bozmaz; ana ekrana çıkınca dönüşte sayfa yeniden tanınır
@@ -384,7 +456,7 @@ class KalkanService : AccessibilityService() {
             canCheckNow = { pkg ->
                 pkg != packageName && pkg !in homePkgs && pkg !in callPkgs && pkg !in settingsPkgs &&
                     pkg != "com.android.systemui" && !shield.isShowing && !alarm.isShowing && !inCall &&
-                    !(lastTrusted && pkg == lastTrustedPkg)
+                    !(lastTrusted && pkg == lastTrustedPkg) && !adGrace && !justLeftTrusted()
             },
             onCaught = { pkg -> caughtByPolice(pkg) })
     }
@@ -629,6 +701,7 @@ class KalkanService : AccessibilityService() {
     private var lastTitle = ""
 
     private fun checkBrowser(pkg: String) {
+        if (adGrace) return // reklam kapatılıyor
         val root = rootInActiveWindow ?: return
         if (inIncognito(root)) { blockIncognito(pkg); return }
 
@@ -648,33 +721,40 @@ class KalkanService : AccessibilityService() {
                 lastDomain = domain
                 if (domain != null && Store.isAllowed(this, domain)) return // kullanıcının izin verdiği site
                 if (domain != null && (Detector.isRedditDomain(domain) || Remote.domainBlock(this, domain) != null)) {
+                    if (tryAdGrace(pkg, domain)) return
                     val name = if (Detector.isRedditDomain(domain)) "Reddit" else Remote.domainBlock(this, domain)
                     kick(pkg, 0L, "$name engelli. O kapıyı kapattın, açma.")
                     return
                 }
                 if (domain != null && Detector.isTelegramDomain(domain)) {
+                    if (tryAdGrace(pkg, domain)) return
                     kick(pkg, 0L, "Telegram engelli. O kapıyı kapattın, açma.")
                     return
                 }
                 if (domain != null && Detector.isXDomain(domain)) {
+                    if (tryAdGrace(pkg, domain)) return
                     kick(pkg, 0L, "X (Twitter) engelli. O kapıyı kapattın, açma.")
                     return
                 }
 
                 if (Detector.hasBadWord(this, text) || (domain != null && Detector.domainLooksAdult(domain))) {
                     domain?.let { Store.cacheDomain(this, it, true) }
+                    if (tryAdGrace(pkg, domain ?: text)) return
                     punish(pkg, Store.SITE_BAN_MS, "+18 bir site açmaya çalıştın.", "Site: ${text.take(80)}")
                     return
                 }
                 if (domain != null) when {
                     Detector.isSafeDomain(domain) -> Unit // güvenli liste, eski hatalı hafızadan önce gelir
                     Detector.isBlockedDomain(domain) || Store.isCachedAdult(this, domain) -> {
-                        punish(pkg, Store.SITE_BAN_MS, "+18 bir site açmaya çalıştın.", "Site: ${text.take(80)}")
+                        if (tryAdGrace(pkg, domain ?: text)) return
+                    punish(pkg, Store.SITE_BAN_MS, "+18 bir site açmaya çalıştın.", "Site: ${text.take(80)}")
                         return
                     }
                     Store.isCachedSafe(this, domain) -> Unit
                     else -> GeminiChecker.check(this, domain) {
-                        punish(pkg, Store.SITE_BAN_MS, "Bu site (+18) olarak tespit edildi: $domain")
+                        // Cevap gelene kadar animeye dönüldüyse ceza yok (site hafızada, bir dahakine direkt engellenir)
+                        if (!isTrustedScreen(pkg) && !tryAdGrace(pkg, domain))
+                            punish(pkg, Store.SITE_BAN_MS, "Bu site (+18) olarak tespit edildi: $domain")
                     }
                 }
             }
@@ -700,6 +780,7 @@ class KalkanService : AccessibilityService() {
         val hit = texts.firstOrNull { Detector.hasBadWord(this, it, ageMark = it == pageName) }
         if (hit != null) {
             lastDomain?.let { Store.cacheDomain(this, it, true) } // bir dahaki sefere adresten direkt engellensin
+            if (tryAdGrace(pkg, lastDomain ?: pageName ?: "")) return
             punish(pkg, Store.SITE_BAN_MS, "Bu sitenin adında/başlığında +18 içerik var.",
                 "Sayfa: ${lastDomain ?: pageName ?: "?"}\nTakılan yazı: ${hit.take(80)}")
         }
@@ -796,6 +877,7 @@ class KalkanService : AccessibilityService() {
 
     override fun onDestroy() {
         instance = null
+        endAdGrace()
         watcher.stop()
         main.removeCallbacks(callWatch)
         main.removeCallbacks(alarmRoomWatch)

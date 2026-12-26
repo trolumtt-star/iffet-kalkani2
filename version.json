@@ -1,5 +1,5 @@
 {
-  "versionCode": 53,
-  "versionName": "8.1",
-  "notes": "Anime izlerken ve menüye dönünce kontrol yok. Ana ekranda son kilidin sebebi yazar."
+  "versionCode": 54,
+  "versionName": "8.2",
+  "notes": "Animeden +18 reklama atılınca kilit yok: reklam kapatılır, animeye geri dönülür (5 sn)."
 }
