@@ -51,6 +51,7 @@ class KalkanService : AccessibilityService() {
     private var lastTrusted = false
     private var lastTrustedPkg: String? = null
     private var lastTrustCheck = 0L
+    private var lastTrustKnown = 0L
 
     /** Sayfa yazısı taranmayan siteler (web uygulaması olarak da). Ekran polisi bunlarda da çalışır. */
     private val safePageTitles = listOf(
@@ -66,6 +67,7 @@ class KalkanService : AccessibilityService() {
         }
         val now = android.os.SystemClock.elapsedRealtime()
         if (pkg == lastTrustedPkg && now - lastTrustCheck < 600) return lastTrusted
+        if (pkg != lastTrustedPkg) lastTrusted = false // başka tarayıcının durumu taşınmasın
         lastTrustCheck = now
         lastTrustedPkg = pkg
         val root = try { rootInActiveWindow } catch (_: Exception) { null } ?: return lastTrusted
@@ -76,11 +78,18 @@ class KalkanService : AccessibilityService() {
         }?.text?.toString()
         val domain = url?.let { Detector.domainOf(it) }
         if (domain != null) {
+            lastTrustKnown = now
             lastTrusted = trustedDomains.any { domain == it || domain.endsWith(".$it") } || isAnimeDomain(domain)
             return lastTrusted
         }
         // Adres çubuğu yoksa (ana ekrana eklenmiş site) sayfa adından
         val title = webTitle(root)
+        if (title.isNullOrBlank()) {
+            // Onay penceresi açıkken adres ve sayfa adı görünmez: son bilinen durumu en fazla 20 sn koru
+            if (now - lastTrustKnown > 20_000L) lastTrusted = false
+            return lastTrusted
+        }
+        lastTrustKnown = now
         lastTrusted = title != null && Detector.normalize(title).let { t -> trustedTitles.any { t.contains(it) } || isAnimeTitle(t, title) }
         return lastTrusted
     }
@@ -92,7 +101,11 @@ class KalkanService : AccessibilityService() {
     private fun isAnimeDomain(d: String): Boolean =
         animeMarks.any { d.contains(it) } && hentaiMarks.none { d.contains(it) } && !Detector.isBlockedDomain(d)
 
+    /** Bilinen anime siteleri: sayfa adında "+18" yaş uyarısı olsa da serbest. */
+    private val knownAnime = listOf("anizm", "animezim", "animecix", "turkanime", "tranime", "crunchyroll", "openani")
+
     private fun isAnimeTitle(normalized: String, raw: String): Boolean =
+        (knownAnime.any { normalized.contains(it) } && !Detector.hasBadWord(this, raw, ageMark = false)) ||
         animeMarks.any { normalized.contains(it) } && hentaiMarks.none { normalized.contains(it) } &&
             !Detector.hasBadWord(this, raw)
 
@@ -674,7 +687,9 @@ class KalkanService : AccessibilityService() {
         val joined = texts.joinToString("\n")
         if (joined == lastTitle) return
         lastTitle = joined
-        if (texts.any { Detector.hasBadWord(this, it) }) {
+        // Sayfa adında "+18" sayılır; sayfa içindeki yaş onayı/rozet yazısında sayılmaz (cinsel kelimeler her yerde sayılır)
+        val pageName = webTitle(root)?.trim()
+        if (texts.any { Detector.hasBadWord(this, it, ageMark = it == pageName) }) {
             lastDomain?.let { Store.cacheDomain(this, it, true) } // bir dahaki sefere adresten direkt engellensin
             punish(pkg, Store.SITE_BAN_MS, "Bu sitenin adında/başlığında +18 içerik var.")
         }

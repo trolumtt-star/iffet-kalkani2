@@ -125,11 +125,12 @@ object Detector {
         return false
     }
 
-    fun hasBadWord(c: Context, raw: String): Boolean {
+    /** ageMark = false: tek başına "+18 / 18+" yazısı sayılmaz (yaş onayı pencereleri, dizi yaş rozetleri). */
+    fun hasBadWord(c: Context, raw: String, ageMark: Boolean = true): Boolean {
         val n = normalize(raw)
         if (partWords.any { n.contains(it) }) return true
         if (wholeWords.containsMatchIn(n)) return true
-        if (plus18.containsMatchIn(n)) return true
+        if (ageMark && plus18.containsMatchIn(n)) return true
         val light = raw.lowercase(tr).replace('ş', 's').replace('İ', 'i')
         if (trSexWords.containsMatchIn(light)) return true
         if (squeezeLight(light).any { fuzzyContains(it, "sikis") }) return true
