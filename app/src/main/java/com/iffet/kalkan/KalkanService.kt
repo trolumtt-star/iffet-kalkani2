@@ -52,6 +52,12 @@ class KalkanService : AccessibilityService() {
     private var lastTrustedPkg: String? = null
     private var lastTrustCheck = 0L
 
+    /** Sayfa yazısı taranmayan siteler (web uygulaması olarak da). Ekran polisi bunlarda da çalışır. */
+    private val safePageTitles = listOf(
+        "dramadizilerim", "drama dizilerim", "drama dizileri", "dramadizi", "asya dizileri", "kore dizileri",
+        "animecix", "turkanime", "tranime", "anizm"
+    )
+
     private fun isTrustedScreen(pkg: String): Boolean {
         if (pkg in trustedPkgs) { lastTrusted = true; lastTrustedPkg = pkg; return true }
         if (pkg !in browsers && !pkg.startsWith("org.chromium.webapk")) {
@@ -598,6 +604,8 @@ class KalkanService : AccessibilityService() {
             root.findAccessibilityNodeInfosByViewId(id).firstOrNull()
         }
 
+        if (node == null) lastDomain = null // web uygulaması: alan adı bilinmiyor
+
         // --- A) Adres çubuğu ---
         if (node != null && !node.isFocused) { // odaktaysa kullanıcı yazıyor; onu klavye koruması kontrol ediyor
             val text = node.text?.toString()?.trim().orEmpty()
@@ -649,6 +657,9 @@ class KalkanService : AccessibilityService() {
         }
         val texts = pageTexts(root)
         if (texts.isEmpty()) return
+        // Güvenli siteler web uygulaması olarak açıldığında (adres çubuğu yok) sayfa adından tanınır
+        val titleN = Detector.normalize(texts.first())
+        if (safePageTitles.any { titleN.contains(it) }) return
         val joined = texts.joinToString("\n")
         if (joined == lastTitle) return
         lastTitle = joined

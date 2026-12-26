@@ -182,7 +182,9 @@ object Detector {
         "vapi.ai", "supabase.com", "vercel.com", "aistudio.google.com",
         "world-chaos-geopolitics.onrender.com",
         // Discord web: uygulamada olduğu gibi engellenmez; ekran polisi yine 5 dk'da bir bakar
-        "discord.com", "discordapp.com", "discord.gg", "discordapp.net", "discord.media"
+        "discord.com", "discordapp.com", "discord.gg", "discordapp.net", "discord.media",
+        // Dizi/anime siteleri: "18+" yaş rozetleri yüzünden yanlış engel olmasın (ekran polisi bakmaya devam eder)
+        "dramadizilerim.com", "dramadizilerim.net", "dramadizilerim.org", "animecix.net", "animecix.tv"
     )
 
     /** Adres çubuğundaki yazıdan alan adını çıkarır. Arama sorgusuysa null döner. */
