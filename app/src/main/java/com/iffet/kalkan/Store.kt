@@ -98,6 +98,13 @@ object Store {
 
     // --- Kaç kez korundu ---
     fun saves(c: Context) = p(c).getInt("saves", 0)
+
+    /** Son kilidin sebebi (sadece telefonda durur; yanlış kilitleri bulmak için ana ekranda gösterilir). */
+    fun lastLock(c: Context) = p(c).getString("last_lock", "") ?: ""
+    fun setLastLock(c: Context, s: String) {
+        val t = java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.US).format(java.util.Date(TrustedClock.now(c)))
+        p(c).edit().putString("last_lock", "$t · $s").apply()
+    }
     fun addSave(c: Context): Int {
         val n = saves(c) + 1
         p(c).edit().putInt("saves", n).apply()

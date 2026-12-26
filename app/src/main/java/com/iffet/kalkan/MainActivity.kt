@@ -49,6 +49,7 @@ class MainActivity : Activity() {
     private lateinit var scrollInfo: TextView
     private lateinit var watchInfo: TextView
     private lateinit var urgeInfo: TextView
+    private lateinit var lastLockTv: TextView
     private lateinit var walkSwitch: Switch
     private lateinit var walkStartIn: EditText
     private lateinit var walkEndIn: EditText
@@ -368,6 +369,9 @@ class MainActivity : Activity() {
             }
             addView(saveBtn)
         })
+
+        lastLockTv = text("", 13f, color = C.MUTED)
+        col.addView(card().apply { addView(label("Son kilit neden oldu")); addView(lastLockTv) })
 
         col.addView(text("İffet Kalkanı sürüm " + try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "?" },
             12f, color = C.MUTED).apply { gravity = Gravity.CENTER; setPadding(0, dp(24), 0, 0) })
@@ -705,6 +709,8 @@ class MainActivity : Activity() {
         val wins = Store.urgeWins(this)
         urgeInfo.text = "Dürtün geldiğinde sesi tamamen kıs (%0), sonra ses kısma tuşuna hızlıca 3 kez daha bas: alarm çalar, mutfakta su bardağının fotoğrafını çekene kadar susmaz. Ses açıkken kısmak alarm çaldırmaz." +
             (if (wins > 0) "\nDürtüyü $wins kez yendin. Maşallah!" else "")
+
+        lastLockTv.text = Store.lastLock(this).ifBlank { "Henüz kayıt yok." }
 
         val saves = Store.saves(this)
         savesTv.text = if (saves == 0) "Kalkan hazır. Allah yardımcın olsun."

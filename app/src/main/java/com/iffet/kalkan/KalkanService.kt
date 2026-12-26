@@ -51,7 +51,8 @@ class KalkanService : AccessibilityService() {
     private var lastTrusted = false
     private var lastTrustedPkg: String? = null
     private var lastTrustCheck = 0L
-    private var lastTrustKnown = 0L
+    /** Güvenilir sayfadan sonra ana ekrana çıkıldı mı (dönünce sayfa yeniden tanınmalı). */
+    private var leftSinceTrust = false
 
     /** Sayfa yazısı taranmayan siteler (web uygulaması olarak da). Ekran polisi bunlarda da çalışır. */
     private val safePageTitles = listOf(
@@ -62,7 +63,8 @@ class KalkanService : AccessibilityService() {
     private fun isTrustedScreen(pkg: String): Boolean {
         if (pkg in trustedPkgs) { lastTrusted = true; lastTrustedPkg = pkg; return true }
         if (pkg !in browsers && !pkg.startsWith("org.chromium.webapk")) {
-            if (pkg != lastTrustedPkg) lastTrusted = false
+            // Klavye, bildirim vb. serbestliği bozmaz; ana ekrana çıkınca dönüşte sayfa yeniden tanınır
+            if (pkg in homePkgs) leftSinceTrust = true
             return false
         }
         val now = android.os.SystemClock.elapsedRealtime()
@@ -73,24 +75,29 @@ class KalkanService : AccessibilityService() {
         val root = try { rootInActiveWindow } catch (_: Exception) { null } ?: return lastTrusted
 
         // Adres çubuğu varsa (normal sekme) oradan
-        val url = browsers[pkg]?.firstNotNullOfOrNull { id ->
+        val bar = browsers[pkg]?.firstNotNullOfOrNull { id ->
             root.findAccessibilityNodeInfosByViewId(id).firstOrNull()
-        }?.text?.toString()
-        val domain = url?.let { Detector.domainOf(it) }
+        }
+        val domain = bar?.text?.toString()?.let { Detector.domainOf(it) }
         if (domain != null) {
-            lastTrustKnown = now
+            leftSinceTrust = false
             lastTrusted = trustedDomains.any { domain == it || domain.endsWith(".$it") } || isAnimeDomain(domain)
             return lastTrusted
         }
         // Adres çubuğu yoksa (ana ekrana eklenmiş site) sayfa adından
         val title = webTitle(root)
-        if (title.isNullOrBlank()) {
-            // Onay penceresi açıkken adres ve sayfa adı görünmez: son bilinen durumu en fazla 20 sn koru
-            if (now - lastTrustKnown > 20_000L) lastTrusted = false
-            return lastTrusted
+        // Tam ekran video ya da onay penceresi: sayfa adı görünmez, son bilinen durum korunur (süre sınırı yok)
+        if (title.isNullOrBlank()) return lastTrusted
+
+        val t = Detector.normalize(title)
+        val clean = !Detector.hasBadWord(this, title, ageMark = false)
+        lastTrusted = when {
+            trustedTitles.any { t.contains(it) } || isAnimeTitle(t, title) -> true
+            bar != null || !clean -> false                 // normal sekmede başka sayfa ya da adında cinsel kelime var
+            lastTrusted && !leftSinceTrust -> true         // aynı web uygulamasının menüsü ("Ana Sayfa" gibi adlar)
+            else -> pageTexts(root).any { x -> Detector.normalize(x).let { n -> knownAnime.any { n.contains(it) } } }
         }
-        lastTrustKnown = now
-        lastTrusted = title != null && Detector.normalize(title).let { t -> trustedTitles.any { t.contains(it) } || isAnimeTitle(t, title) }
+        leftSinceTrust = false
         return lastTrusted
     }
 
@@ -391,6 +398,7 @@ class KalkanService : AccessibilityService() {
     }
 
     private fun caughtByPolice(pkg: String) {
+        Store.setLastLock(this, "Ekran polisi yakaladı.\nUygulama: ${appLabel(pkg)}" + (lastDomain?.let { "\nSite: $it" } ?: ""))
         FamilyAlert.caught(this, "ekran polisi telefonunda kışkırtıcı içerik yakaladı")
         if (pkg !in homePkgs) Store.ban(this, pkg, TrustedClock.now(this) + Store.SITE_BAN_MS)
         Store.addSave(this)
@@ -655,13 +663,13 @@ class KalkanService : AccessibilityService() {
 
                 if (Detector.hasBadWord(this, text) || (domain != null && Detector.domainLooksAdult(domain))) {
                     domain?.let { Store.cacheDomain(this, it, true) }
-                    punish(pkg, Store.SITE_BAN_MS, "+18 bir site açmaya çalıştın.")
+                    punish(pkg, Store.SITE_BAN_MS, "+18 bir site açmaya çalıştın.", "Site: ${text.take(80)}")
                     return
                 }
                 if (domain != null) when {
                     Detector.isSafeDomain(domain) -> Unit // güvenli liste, eski hatalı hafızadan önce gelir
                     Detector.isBlockedDomain(domain) || Store.isCachedAdult(this, domain) -> {
-                        punish(pkg, Store.SITE_BAN_MS, "+18 bir site açmaya çalıştın.")
+                        punish(pkg, Store.SITE_BAN_MS, "+18 bir site açmaya çalıştın.", "Site: ${text.take(80)}")
                         return
                     }
                     Store.isCachedSafe(this, domain) -> Unit
@@ -689,9 +697,11 @@ class KalkanService : AccessibilityService() {
         lastTitle = joined
         // Sayfa adında "+18" sayılır; sayfa içindeki yaş onayı/rozet yazısında sayılmaz (cinsel kelimeler her yerde sayılır)
         val pageName = webTitle(root)?.trim()
-        if (texts.any { Detector.hasBadWord(this, it, ageMark = it == pageName) }) {
+        val hit = texts.firstOrNull { Detector.hasBadWord(this, it, ageMark = it == pageName) }
+        if (hit != null) {
             lastDomain?.let { Store.cacheDomain(this, it, true) } // bir dahaki sefere adresten direkt engellensin
-            punish(pkg, Store.SITE_BAN_MS, "Bu sitenin adında/başlığında +18 içerik var.")
+            punish(pkg, Store.SITE_BAN_MS, "Bu sitenin adında/başlığında +18 içerik var.",
+                "Sayfa: ${lastDomain ?: pageName ?: "?"}\nTakılan yazı: ${hit.take(80)}")
         }
     }
 
@@ -737,7 +747,8 @@ class KalkanService : AccessibilityService() {
     /** Ana ekranı ve sistem ekranlarını asla yasaklamayız, yoksa telefon kilitlenir. */
     private fun canBan(pkg: String) = pkg !in settingsPkgs && pkg !in homePkgs
 
-    private fun punish(pkg: String, ms: Long, reason: String) {
+    private fun punish(pkg: String, ms: Long, reason: String, detail: String = "") {
+        Store.setLastLock(this, "$reason\nUygulama: ${appLabel(pkg)}" + (if (detail.isBlank()) "" else "\n$detail"))
         // +18 site (kesin yakalama) -> aileye SMS. Klavye kelimeleri için gitmez.
         if (ms == Store.SITE_BAN_MS) FamilyAlert.caught(this, "+18 bir siteye girmeye çalıştı")
         val until = TrustedClock.now(this) + ms
