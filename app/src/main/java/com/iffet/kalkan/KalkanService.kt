@@ -518,6 +518,7 @@ class KalkanService : AccessibilityService() {
 
     private val callWatch = object : Runnable {
         override fun run() {
+            Owner.sync(this@KalkanService)
             val now = try { audioMgr.mode != android.media.AudioManager.MODE_NORMAL } catch (_: Exception) { false }
             if (now != inCall) {
                 inCall = now

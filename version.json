@@ -1,5 +1,5 @@
 {
-  "versionCode": 55,
-  "versionName": "8.3",
-  "notes": "Uzun oturma uyarısı: 20 dk yürümezsen titrer, 5 dk daha kalkmazsan yürütür."
+  "versionCode": 56,
+  "versionName": "8.4",
+  "notes": "Güvenli mod engeli için hazırlık (bilgisayardan bir kez ayarlanır)."
 }

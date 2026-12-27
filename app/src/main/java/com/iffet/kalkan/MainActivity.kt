@@ -48,6 +48,8 @@ class MainActivity : Activity() {
     private lateinit var scrollNum: TextView
     private lateinit var scrollInfo: TextView
     private lateinit var watchInfo: TextView
+    private lateinit var ownerInfo: TextView
+    private lateinit var ownerBtn: Button
     private lateinit var urgeInfo: TextView
     private lateinit var lastLockTv: TextView
     private lateinit var walkSwitch: Switch
@@ -228,6 +230,14 @@ class MainActivity : Activity() {
             }
             addView(watchSwitch)
             watchInfo = text("", 13f, color = C.MUTED); addView(watchInfo)
+            addView(label("Güvenli mod engeli").apply { setPadding(0, dp(16), 0, dp(4)) })
+            ownerInfo = text("", 14f); addView(ownerInfo)
+            ownerBtn = button("Güvenli mod engelini kaldır", C.GREY) {
+                val ok = Owner.release(this@MainActivity)
+                Toast.makeText(this@MainActivity, if (ok) "Kaldırıldı" else "Kaldırılamadı", Toast.LENGTH_LONG).show()
+                refresh()
+            }
+            addView(ownerBtn)
             addView(label("Dürtü butonu").apply { setPadding(0, dp(16), 0, dp(4)) })
             urgeInfo = text("", 14f); addView(urgeInfo)
             addView(text("Telegram, X (Twitter) ve gizli sekme her zaman engelli.", 13f, color = C.MUTED).apply {
@@ -710,6 +720,15 @@ class MainActivity : Activity() {
         val wins = Store.urgeWins(this)
         urgeInfo.text = "Dürtün geldiğinde sesi tamamen kıs (%0), sonra ses kısma tuşuna hızlıca 3 kez daha bas: alarm çalar, mutfakta su bardağının fotoğrafını çekene kadar susmaz. Ses açıkken kısmak alarm çaldırmaz." +
             (if (wins > 0) "\nDürtüyü $wins kez yendin. Maşallah!" else "")
+
+        val owner = Owner.isOwner(this)
+        Owner.sync(this)
+        ownerInfo.text = when {
+            !owner -> "Kurulu değil. Bilgisayardan bir kez ayarlanması gerekiyor."
+            unlocked -> "Kurulu. Kilit açık olduğu için şu an engellemiyor."
+            else -> "✓ Açık: kalkan kilitliyken güvenli mod ve silme kapalı."
+        }
+        ownerBtn.visibility = if (owner && unlocked) View.VISIBLE else View.GONE
 
         lastLockTv.text = Store.lastLock(this).ifBlank { "Henüz kayıt yok." }
 
