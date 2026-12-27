@@ -37,11 +37,28 @@ class WalkCoach(
     /** Şu an araya girmemeli mi (arama, alarm, ayet ekranı, muaf uygulama). */
     private val busy: () -> Boolean,
     /** Yürüyüş başladığında hangi uygulamada sanıldı (ekranda gösterilir). */
-    private val where: () -> String = { "?" }
+    private val where: () -> String = { "?" },
+    /** Uzun oturma uyarısı burada nasıl davransın (PLACE_*). */
+    private val place: () -> Int = { PLACE_BUSY }
 ) : SensorEventListener {
     companion object {
         const val INTERVAL_MS = 10 * 60_000L
         const val WALK_MS = 2 * 60_000L
+
+        // --- Uzun oturma: 20 dk yürünmezse titreşim, 5 dk daha kalkılmazsa yürüyüş ekranı ---
+        const val STILL_MS = 20 * 60_000L
+        private const val STILL_GRACE_MS = 5 * 60_000L
+        private const val SOFT_REPEAT_MS = 10 * 60_000L
+        private const val MOVE_STEPS = 40f       // bu kadar adım "kalktı, dolaştı" sayılır
+        const val PLACE_AWAY = 0                 // telefon bırakılmış / şarjda: süre sıfırlanır
+        const val PLACE_BUSY = 1                 // arama, alarm: karışma
+        const val PLACE_SOFT = 2                 // anime, oyun, TikTok, yapay zeka: sadece titreşim
+        const val PLACE_FULL = 3                 // geri kalan: yürüyüş ekranı gelebilir
+
+        /** Kaç dakikadır yürünmedi (ana ekranda gösterilir). -1 = ölçülmüyor. */
+        @Volatile var stillMinutes = -1
+            private set
+
         private const val STEP_GAP_MS = 2_500L   // iki adım arası bundan kısaysa "yürüyor"
         private const val NAG_MS = 30_000L
 
@@ -78,8 +95,83 @@ class WalkCoach(
 
     val isShowing get() = root != null
 
-    fun start() { h.removeCallbacks(loop); h.postDelayed(loop, 15_000L) }
-    fun stop() { h.removeCallbacks(loop); finish(completed = false) }
+    fun start() { h.removeCallbacks(loop); h.postDelayed(loop, 15_000L); armWake() }
+    fun stop() {
+        h.removeCallbacks(loop)
+        alarms?.cancel(wakeListener)
+        stopCounter()
+        finish(completed = false)
+    }
+
+    // ---------------- Uzun oturma ----------------
+    private val alarms = svc.getSystemService(android.app.AlarmManager::class.java)
+    private val wake = svc.getSystemService(android.os.PowerManager::class.java)
+        ?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "iffet:yuruyus")?.apply { setReferenceCounted(false) }
+    private var counting = false
+    private var baseSteps = -1f
+    private var stillSince = SystemClock.elapsedRealtime()
+    private var softAt = 0L
+
+    private val counter = object : SensorEventListener {
+        override fun onSensorChanged(e: SensorEvent) {
+            val v = e.values[0]
+            if (baseSteps < 0f || v < baseSteps) { baseSteps = v; return }
+            if (v - baseSteps >= MOVE_STEPS) { baseSteps = v; resetStill() }
+        }
+        override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+    }
+
+    private fun resetStill() { stillSince = SystemClock.elapsedRealtime(); softAt = 0L }
+
+    private fun startCounter() {
+        if (counting) return
+        val s = sensors.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: return
+        counting = sensors.registerListener(counter, s, SensorManager.SENSOR_DELAY_NORMAL)
+        baseSteps = -1f
+        resetStill()
+    }
+
+    private fun stopCounter() {
+        if (counting) sensors.unregisterListener(counter)
+        counting = false
+        stillMinutes = -1
+    }
+
+    /** Ekran kapalıyken telefon uyur ve zamanlayıcı durur; 5 dk'da bir uyandırıp kontrol eder. */
+    private val wakeListener = android.app.AlarmManager.OnAlarmListener {
+        if (!active) wake?.acquire(6_000L)
+        if (counting) sensors.flush(counter)
+        h.postDelayed({ try { tick() } catch (_: Exception) {} }, 2_500L) // bekleyen adımlar gelsin
+        armWake()
+    }
+
+    private fun armWake() {
+        try {
+            alarms?.setWindow(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + 5 * 60_000L, 60_000L, "iffet-yuruyus", wakeListener, h)
+        } catch (_: Exception) {}
+    }
+
+    private fun checkStill(now: Long) {
+        if (!counting) return
+        val where = place()
+        if (where == PLACE_AWAY) { resetStill(); stillMinutes = 0; return }
+        val still = now - stillSince
+        stillMinutes = (still / 60_000L).toInt()
+        if (where == PLACE_BUSY || still < STILL_MS) return
+        when {
+            softAt == 0L -> soft(now)
+            where == PLACE_FULL && now - softAt >= STILL_GRACE_MS -> begin()
+            where == PLACE_SOFT && now - softAt >= SOFT_REPEAT_MS -> soft(now)
+        }
+    }
+
+    private fun soft(now: Long) {
+        softAt = now
+        try { vib?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 300, 150, 300, 150, 500), -1)) } catch (_: Exception) {}
+        android.widget.Toast.makeText(svc, "$stillMinutes dakikadır oturuyorsun. Kalk, biraz dolaş 🚶",
+            android.widget.Toast.LENGTH_LONG).show()
+    }
 
     /** Arama gelince ekranı çek. */
     fun setHidden(hidden: Boolean) { root?.visibility = if (hidden) View.GONE else View.VISIBLE }
@@ -94,8 +186,10 @@ class WalkCoach(
     private fun tick() {
         val now = SystemClock.elapsedRealtime()
         if (!active) {
-            if (!Store.walkEnabled(svc) || !hasPermission(svc) || !inActiveHours(svc)) { lastEnd = now; return }
-            if (now - lastEnd >= INTERVAL_MS && !busy()) begin()
+            if (!Store.walkEnabled(svc) || !hasPermission(svc) || !inActiveHours(svc)) { lastEnd = now; stopCounter(); return }
+            startCounter()
+            if (now - lastEnd >= INTERVAL_MS && !busy()) { begin(); return }
+            checkStill(now)
             return
         }
         if (!Store.walkEnabled(svc)) { finish(completed = false); return }
@@ -106,6 +200,7 @@ class WalkCoach(
 
     private fun begin() {
         active = true
+        wake?.acquire(15 * 60_000L) // ekran kapalıyken de adımlar sayılsın
         walkedMs = 0L; steps = 0; lastStep = 0L; lastNag = SystemClock.elapsedRealtime()
         val det = sensors.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
         usingAccel = det == null
@@ -121,7 +216,9 @@ class WalkCoach(
         if (!active) return
         active = false
         sensors.unregisterListener(this)
+        try { if (wake?.isHeld == true) wake.release() } catch (_: Exception) {}
         lastEnd = SystemClock.elapsedRealtime()
+        resetStill()
         if (completed) Store.addWalk(svc)
         val v = root ?: return
         root = null

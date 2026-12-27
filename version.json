@@ -1,5 +1,5 @@
 {
-  "versionCode": 54,
-  "versionName": "8.2",
-  "notes": "Animeden +18 reklama atılınca kilit yok: reklam kapatılır, animeye geri dönülür (5 sn)."
+  "versionCode": 55,
+  "versionName": "8.3",
+  "notes": "Uzun oturma uyarısı: 20 dk yürümezsen titrer, 5 dk daha kalkmazsan yürütür."
 }

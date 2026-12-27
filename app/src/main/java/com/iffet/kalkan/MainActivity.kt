@@ -238,7 +238,7 @@ class MainActivity : Activity() {
         // --- Yürüyüş molası ---
         col.addView(card().apply {
             addView(label("Yürüyüş molası"))
-            addView(text("Aktif saatlerde, SADECE Instagram'da ve tarayıcıda (anime, oyun, yapay zeka siteleri hariç) her 10 dakikada bir: telefonu yanına al, evin içinde 2 dakika yürü. Adımlar sayılır, 2 dakika yürüyene kadar ekran kapanmaz. Diğer uygulamalarda, oyunlarda ve ekran kapalıyken gelmez.", 13f, color = C.MUTED))
+            addView(text("Aktif saatlerde, SADECE Instagram'da ve tarayıcıda (anime, oyun, yapay zeka siteleri hariç) her 10 dakikada bir: telefonu yanına al, evin içinde 2 dakika yürü. Adımlar sayılır, 2 dakika yürüyene kadar ekran kapanmaz. \n\nUzun oturma: 20 dakika yürümezsen telefon titrer. 5 dakika daha kalkmazsan yürüyüş ekranı gelir. Animede, oyunda, TikTok'ta, YouTube'da ve yapay zekada sadece titrer. Kendiliğinden kalkıp dolaşırsan süre sıfırlanır.", 13f, color = C.MUTED))
             walkSwitch = Switch(this@MainActivity).apply {
                 text = "Yürüyüş molası"
                 textSize = 15f; setTextColor(C.TEXT); setPadding(0, dp(10), 0, dp(4))
@@ -673,11 +673,12 @@ class MainActivity : Activity() {
             !WalkCoach.hasPermission(this) -> "⚠️ Fiziksel aktivite izni yok. Anahtarı kapatıp açarak izin ver."
             else -> {
                 val now = java.text.SimpleDateFormat("HH:mm", java.util.Locale("tr")).format(java.util.Date(TrustedClock.now(this)))
-                "Kayıtlı saatler: %02d:00 – %02d:00 · Kalkanın saati: %s%s\nBugün %d kez yürüdün. %s".format(
+                "Kayıtlı saatler: %02d:00 – %02d:00 · Kalkanın saati: %s%s\nBugün %d kez yürüdün. %s%s".format(
                     Store.walkStart(this), Store.walkEnd(this), now,
                     if (TrustedClock.isAutoTime(this)) "" else " (⚠️ Otomatik saat kapalı, saat kayabilir)",
                     Store.walksToday(this),
-                    if (WalkCoach.inActiveHours(this)) "Şu an aktif." else "Şu an aktif saat dışında, uyarmaz.")
+                    if (WalkCoach.inActiveHours(this)) "Şu an aktif." else "Şu an aktif saat dışında, uyarmaz.",
+                    if (WalkCoach.stillMinutes >= 0) "\n${WalkCoach.stillMinutes} dakikadır yürümedin." else "")
             }
         }
 

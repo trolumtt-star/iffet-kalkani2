@@ -310,7 +310,27 @@ class KalkanService : AccessibilityService() {
 
     private val walk by lazy {
         WalkCoach(this, busy = { inCall || alarm.isShowing || shield.isShowing || !walkHere() },
-            where = { lastSeenApp })
+            where = { lastSeenApp }, place = { stillPlace() })
+    }
+
+    /** Uzun oturma uyarısı: nerede sadece titreşim, nerede yürüyüş ekranı. */
+    private fun stillPlace(): Int {
+        if (inCall || alarm.isShowing || shield.isShowing || adGrace) return WalkCoach.PLACE_BUSY
+        val power = getSystemService(android.os.PowerManager::class.java)
+        if (power?.isInteractive != true) {
+            if (try { audioMgr.isMusicActive } catch (_: Exception) { false }) return WalkCoach.PLACE_SOFT
+            // Şarjda ya da 30 dk'dır dokunulmadı: telefon bir yere bırakılmış, sen oturuyor olmayabilirsin
+            val charging = getSystemService(android.os.BatteryManager::class.java)?.isCharging == true
+            val idle = android.os.SystemClock.elapsedRealtime() - lastTouch > 30 * 60_000L
+            return if (charging || idle) WalkCoach.PLACE_AWAY else WalkCoach.PLACE_FULL
+        }
+        if (walkHere()) return WalkCoach.PLACE_FULL
+        val pkg = lastSeenApp.substringBefore(" · ")
+        if (pkg in browsers || pkg in walkFreeApps || pkg in trustedPkgs || pkg.startsWith("org.chromium.webapk")) return WalkCoach.PLACE_SOFT
+        val game = try {
+            packageManager.getApplicationInfo(pkg, 0).category == android.content.pm.ApplicationInfo.CATEGORY_GAME
+        } catch (_: Exception) { false }
+        return if (game) WalkCoach.PLACE_SOFT else WalkCoach.PLACE_FULL
     }
     /** Yürüyüş ekranında göstermek için: muafiyet kontrolünde görülen uygulama. */
     @Volatile private var lastSeenApp = "?"
