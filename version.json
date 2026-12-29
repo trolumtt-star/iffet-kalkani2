@@ -1,5 +1,5 @@
 {
-  "versionCode": 56,
-  "versionName": "8.4",
-  "notes": "Güvenli mod engeli için hazırlık (bilgisayardan bir kez ayarlanır)."
+  "versionCode": 57,
+  "versionName": "8.5",
+  "notes": "Kapatma menüsü 10 dk bekletir, güvenli mod penceresi kapatılır (hesap silmeden)."
 }

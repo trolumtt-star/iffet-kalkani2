@@ -301,6 +301,8 @@ class KalkanService : AccessibilityService() {
         } else if (counter.isShowing) counter.hide()
     }
 
+    private val powerGuard by lazy { PowerGuard(this) { inCall || alarm.isShowing } }
+
     val whatsApp by lazy {
         WhatsAppSender(this) { busy ->
             if (shield.isShowing) shield.setHiddenForCall(busy)
@@ -526,6 +528,7 @@ class KalkanService : AccessibilityService() {
                 if (alarm.isShowing) alarm.setHidden(now, forCall = true)
                 if (now) { island.hide(); counter.hide() }
                 walk.setHidden(now)
+                if (now) powerGuard.hide()
             }
             main.postDelayed(this, 700)
         }
@@ -616,6 +619,10 @@ class KalkanService : AccessibilityService() {
         e ?: return
         if (Remote.paused(this)) { Remote.refresh(this); return } // duraklatıldıysa hiçbir şey yapma
         val pkg = e.packageName?.toString() ?: return
+
+        // Kapatma menüsü / güvenli mod penceresi
+        if (PowerGuard.isSystemPkg(pkg) && (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                e.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)) powerGuard.onSystemWindow()
 
         // Ekran polisi ve alarm için: hangi uygulama önde, telefon kullanılıyor mu
         if (pkg != "com.android.systemui") {
@@ -899,6 +906,7 @@ class KalkanService : AccessibilityService() {
     override fun onDestroy() {
         instance = null
         endAdGrace()
+        powerGuard.stop()
         watcher.stop()
         main.removeCallbacks(callWatch)
         main.removeCallbacks(alarmRoomWatch)
