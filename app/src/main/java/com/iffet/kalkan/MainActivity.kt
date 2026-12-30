@@ -724,7 +724,9 @@ class MainActivity : Activity() {
         val owner = Owner.isOwner(this)
         Owner.sync(this)
         ownerInfo.text = when {
-            !owner -> "Kurulu değil. Bilgisayardan bir kez ayarlanması gerekiyor."
+            !owner && !Owner.hasGrant(this) -> "Kurulu değil. Bilgisayardan bir kez ayarlanması gerekiyor."
+            !owner && !unlocked -> if (Owner.safeBootBlocked(this) == false) "⚠️ İzin var ama telefon güvenli modu kapatmadı."
+                else "✓ Açık: kalkan kilitliyken güvenli mod kapalı."
             unlocked -> "Kurulu. Kilit açık olduğu için şu an engellemiyor."
             else -> "✓ Açık: kalkan kilitliyken güvenli mod ve silme kapalı."
         }

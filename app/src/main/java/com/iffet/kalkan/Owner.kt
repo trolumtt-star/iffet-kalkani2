@@ -19,6 +19,26 @@ object Owner {
 
     fun isOwner(c: Context) = try { dpm(c).isDeviceOwnerApp(c.packageName) } catch (_: Exception) { false }
 
+    // --- Hesap silmeden: "adb shell pm grant com.iffet.kalkan android.permission.WRITE_SECURE_SETTINGS" ---
+    private const val SAFE_BOOT = "safe_boot_disallowed"
+
+    fun hasGrant(c: Context) = c.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /** Güvenli mod şu an telefonda gerçekten kapalı mı? (okunamazsa null) */
+    fun safeBootBlocked(c: Context): Boolean? = try {
+        android.provider.Settings.Global.getInt(c.contentResolver, SAFE_BOOT, 0) == 1
+    } catch (_: Exception) { null }
+
+    private fun syncGrant(c: Context) {
+        if (!hasGrant(c)) return
+        try {
+            val want = !Store.isUnlocked(c)
+            if (safeBootBlocked(c) != want)
+                android.provider.Settings.Global.putInt(c.contentResolver, SAFE_BOOT, if (want) 1 else 0)
+        } catch (_: Exception) {}
+    }
+
     @Volatile private var last = 0L
 
     /** Kısıtlamaları kilit durumuna göre ayarlar (30 sn'de bir). */
@@ -26,6 +46,7 @@ object Owner {
         val now = SystemClock.elapsedRealtime()
         if (!force && last != 0L && now - last < 30_000L) return
         last = now
+        syncGrant(c)
         if (!isOwner(c)) return
         try {
             val locked = !Store.isUnlocked(c)
