@@ -301,6 +301,46 @@ class KalkanService : AccessibilityService() {
         } else if (counter.isShowing) counter.hide()
     }
 
+    // --- Uygulama içi tarayıcı (Instagram'daki linkler Chrome'a hiç uğramadan burada açılıyor) ---
+    private val linkApps = setOf("com.instagram.android", "com.instagram.lite", "com.instagram.barcelona",
+        "com.facebook.katana", "com.facebook.lite")
+    private val ownSites = listOf("instagram.com", "facebook.com", "meta.com", "threads.net", "threads.com", "fb.com", "whatsapp.com")
+    private var lastLinkScan = 0L
+    private var lastLinkBack = 0L
+
+    private fun blockInAppLink(pkg: String, e: AccessibilityEvent): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val cls = e.className?.toString()?.lowercase() ?: ""
+        val byClass = e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            (cls.contains("browserlite") || cls.contains("inappbrowser"))
+        if (!byClass) {
+            if (now - lastLinkScan < 1_000L) return false
+            lastLinkScan = now
+        }
+        val root = appWindowRoot() ?: return false
+        if (root.packageName?.toString() != pkg) return false
+
+        // Ekranda web sayfası + üstte yabancı bir site adresi varsa bu uygulama içi tarayıcıdır
+        var web = false; var site: String? = null; var own = false; var seen = 0
+        val q = ArrayDeque<AccessibilityNodeInfo>(); q.add(root)
+        while (q.isNotEmpty() && seen < 400) {
+            val n = q.removeFirst(); seen++
+            if (n.className?.toString() == "android.webkit.WebView") { web = true; continue } // sayfanın içine bakma
+            n.text?.toString()?.let { Detector.domainOf(it) }?.let { d ->
+                if (ownSites.any { d == it || d.endsWith(".$it") }) own = true else if (site == null) site = d
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { q.add(it) }
+        }
+        if (own && site == null) return false                // Instagram'ın kendi yardım/giriş sayfası
+        if (!byClass && !(web && site != null)) return false
+        if (now - lastLinkBack < 900L) return true
+        lastLinkBack = now
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        Store.setLastLock(this, "Uygulama içindeki link kapatıldı (ceza yok).\nUygulama: ${appLabel(pkg)}" + (site?.let { "\nSite: $it" } ?: ""))
+        toast("${appLabel(pkg)} içindeki linkler kapalı. Kaydır geç kardeşim.")
+        return true
+    }
+
     private val powerGuard by lazy { PowerGuard(this) { inCall || alarm.isShowing } }
 
     val whatsApp by lazy {
@@ -685,6 +725,9 @@ class KalkanService : AccessibilityService() {
             if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) kick(pkg, 0L, "$name engelli. O kapıyı kapattın, açma.")
             return
         }
+
+        // 1b2) Instagram/Facebook/Threads içindeki tarayıcı: dış linkler açılmaz
+        if (pkg in linkApps && blockInAppLink(pkg, e)) return
 
         // 1c) Gizli sekme açmaya basıldı (tarayıcı menüsünde ya da uygulama simgesine uzun basınca)
         if (e.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
